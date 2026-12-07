@@ -1,11 +1,18 @@
 {
   "name": "archwright",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Archwright bootstrap CLI — writes a starter AGENTS.md and prints MCP config for your host.",
   "license": "MIT",
+  "author": "Paris Chloros",
   "type": "module",
   "bin": { "archwright": "dist/index.js" },
   "files": ["dist"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Paris123chloros/Archwright.git"
+  },
+  "homepage": "https://github.com/Paris123chloros/Archwright#readme",
+  "bugs": { "url": "https://github.com/Paris123chloros/Archwright/issues" },
   "scripts": { "build": "tsc -b", "prepack": "tsc -b --force" },
   "engines": { "node": ">=18.0.0" }
 }

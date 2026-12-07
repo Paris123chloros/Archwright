@@ -2,6 +2,11 @@
 
 **Turn an idea into an architecture, security, and governance charter your AI agent can follow.**
 
+[![CI](https://github.com/Paris123chloros/Archwright/actions/workflows/ci.yml/badge.svg)](https://github.com/Paris123chloros/Archwright/actions/workflows/ci.yml)
+[![npm archwright-mcp](https://img.shields.io/npm/v/archwright-mcp.svg)](https://www.npmjs.com/package/archwright-mcp)
+[![npm archwright](https://img.shields.io/npm/v/archwright.svg)](https://www.npmjs.com/package/archwright)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Archwright is an open-source (MIT) **MCP server** plus a small bootstrap CLI. You describe what you want to build; your AI agent asks the right questions, proposes an architecture/security/governance plan, and generates a linked set of project docs and a machine-readable spec that keeps the agent consistent as the project grows.
 
 Archwright does **not** ship its own LLM or API key — your chosen agent does the reasoning. Archwright provides the deterministic backbone: question banks, confidence scoring, document generation, graph validation, and consolidation.

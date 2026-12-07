@@ -1,13 +1,20 @@
 {
   "name": "archwright-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Archwright MCP server — deterministic engine for architecture, security, and governance charters.",
   "license": "MIT",
+  "author": "Paris Chloros",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": { "archwright-mcp": "dist/server.js" },
   "files": ["dist"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Paris123chloros/Archwright.git"
+  },
+  "homepage": "https://github.com/Paris123chloros/Archwright#readme",
+  "bugs": { "url": "https://github.com/Paris123chloros/Archwright/issues" },
   "scripts": { "build": "tsc -b", "prepack": "tsc -b --force" },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0"
