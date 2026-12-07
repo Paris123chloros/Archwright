@@ -4,7 +4,7 @@
   "description": "Archwright bootstrap CLI — writes a starter AGENTS.md and prints MCP config for your host.",
   "license": "MIT",
   "type": "module",
-  "bin": { "archwright": "./dist/index.js" },
+  "bin": { "archwright": "dist/index.js" },
   "files": ["dist"],
   "scripts": { "build": "tsc -b", "prepack": "tsc -b --force" },
   "engines": { "node": ">=18.0.0" }
