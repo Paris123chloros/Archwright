@@ -1,0 +1,36 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const dir = await mkdtemp(path.join(tmpdir(), "archwright-smoke-"));
+const serverPath = path.resolve("packages/mcp/dist/server.js");
+
+const transport = new StdioClientTransport({
+  command: process.execPath,
+  args: [serverPath],
+  cwd: dir,
+  env: { ...process.env, ARCHWRIGHT_ROOT: dir },
+});
+
+const client = new Client({ name: "archwright-smoke", version: "0.0.0" });
+await client.connect(transport);
+
+const tools = await client.listTools();
+console.log("TOOLS:", tools.tools.map((t) => t.name).join(", "));
+
+const init = await client.callTool({ name: "archwright_init", arguments: { mode: "new" } });
+const initText = init.content?.[0]?.text ?? "";
+console.log("INIT_OK:", initText.includes("playbook"));
+
+const status = await client.callTool({ name: "archwright_status", arguments: {} });
+const statusText = status.content?.[0]?.text ?? "";
+console.log("STATUS_OK:", statusText.includes("initialized"));
+
+const conf = await client.callTool({ name: "archwright_confidence", arguments: {} });
+console.log("CONFIDENCE:", (conf.content?.[0]?.text ?? "").slice(0, 120));
+
+await client.close();
+await rm(dir, { recursive: true, force: true });
+console.log("SMOKE_OK");

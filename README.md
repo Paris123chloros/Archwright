@@ -1,0 +1,125 @@
+# Archwright
+
+**Turn an idea into an architecture, security, and governance charter your AI agent can follow.**
+
+Archwright is an open-source (MIT) **MCP server** plus a small bootstrap CLI. You describe what you want to build; your AI agent asks the right questions, proposes an architecture/security/governance plan, and generates a linked set of project docs and a machine-readable spec that keeps the agent consistent as the project grows.
+
+Archwright does **not** ship its own LLM or API key — your chosen agent does the reasoning. Archwright provides the deterministic backbone: question banks, confidence scoring, document generation, graph validation, and consolidation.
+
+## Why
+
+Vibe-coding projects rot: the agent creates a pile of markdown files, gets lost, and starts hallucinating. Archwright fixes this by:
+- Keeping a **single source of truth** (`.archwright/spec.json`).
+- Computing **confidence deterministically** from checklist coverage (no fake "95%").
+- Generating **few canonical docs** plus a **context graph** so the agent loads only what a task needs.
+- Recording durable decisions with their rationale.
+
+## How it works
+
+1. You install the MCP server into your agent.
+2. You say **"run archwright init"**.
+3. The agent asks questions until confidence reaches **95%** (or you opt out with a second confirmation).
+4. It proposes architecture, security, and governance. You refine until you agree.
+5. It generates:
+   - `AGENTS.md` (the router + invariants + working agreement)
+   - `docs/product.md`, `docs/architecture.md`, `docs/security.md`, `docs/governance.md`, `docs/data.md`, `docs/ops.md`, `docs/decisions.md`
+   - `.archwright/spec.json` and `.archwright/graph.json`
+
+## Setup
+
+Add the Archwright MCP server to your agent (choose your host):
+
+**Claude Code** — `.mcp.json` (project) or `~/.claude.json`:
+```json
+{
+  "mcpServers": {
+    "archwright": { "command": "npx", "args": ["-y", "archwright-mcp"] }
+  }
+}
+```
+
+**OpenAI Codex CLI** — `~/.codex/config.toml`:
+```toml
+[mcp_servers.archwright]
+command = "npx"
+args = ["-y", "archwright-mcp"]
+```
+
+**Cursor** — `.cursor/mcp.json`:
+```json
+{
+  "mcpServers": {
+    "archwright": { "command": "npx", "args": ["-y", "archwright-mcp"] }
+  }
+}
+```
+
+**Gemini CLI** — `settings.json`:
+```json
+{
+  "mcpServers": {
+    "archwright": { "command": "npx", "args": ["-y", "archwright-mcp"] }
+  }
+}
+```
+
+**Zed** — `settings.json`:
+```json
+{
+  "context_servers": {
+    "archwright": {
+      "command": { "path": "npx", "args": ["-y", "archwright-mcp"] }
+    }
+  }
+}
+```
+
+Optional bootstrap (writes a starter `AGENTS.md` and prints the config for your host):
+```bash
+npx archwright init --host claude
+```
+
+Then restart your agent and say: **"run archwright init"** (greenfield) or **"run archwright audit"** (existing project).
+
+## Tools
+
+| Tool | Purpose |
+|------|---------|
+| `archwright_init` | Create `.archwright/`, seed the spec, return the playbook (`new` or `adopt`) |
+| `archwright_update_project` | Record project fields, stack, compliance, team, invariants |
+| `archwright_questions` | Next adaptive question batch (least-covered areas first) |
+| `archwright_record_answers` | Record answers by id, update confidence |
+| `archwright_confidence` | Deterministic per-area + overall confidence |
+| `archwright_propose` | Baseline architecture/security/governance proposal |
+| `archwright_apply_decisions` | Append approved decisions with rationale |
+| `archwright_generate` | Write docs + graph (refuses below 95% unless force+ack) |
+| `archwright_context` | Minimal read set for a task (context router) |
+| `archwright_validate` | Graph integrity: reachability, orphans, front-matter, node cap |
+| `archwright_audit` | Scan existing project; consolidate md sprawl to `docs/archive/` |
+| `archwright_status` | Current spec summary + confidence + open questions |
+
+## Confidence model
+
+Each area (product, data, architecture, security, governance, ops) has a checklist. Confidence = resolved items / total items. Overall = average across areas. Generation is blocked below **95%** unless you explicitly override (`force=true, ack=true`). If you opt out early, Archwright shows the actual percentages and under-specified areas, and requires a second confirmation.
+
+## Generated layout
+
+```
+AGENTS.md
+docs/{product,architecture,security,governance,data,ops,decisions}.md
+.archwright/spec.json
+.archwright/graph.json
+docs/archive/        # old md files moved here during adoption
+```
+
+## Development
+
+```bash
+npm install
+npm run build
+npm test
+```
+
+## License
+
+MIT © 2025 Archwright contributors

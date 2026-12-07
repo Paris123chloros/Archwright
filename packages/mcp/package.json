@@ -1,0 +1,16 @@
+{
+  "name": "archwright-mcp",
+  "version": "0.1.0",
+  "description": "Archwright MCP server — deterministic engine for architecture, security, and governance charters.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": { "archwright-mcp": "./dist/server.js" },
+  "files": ["dist"],
+  "scripts": { "build": "tsc -b", "prepack": "tsc -b --force" },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0"
+  },
+  "engines": { "node": ">=18.0.0" }
+}

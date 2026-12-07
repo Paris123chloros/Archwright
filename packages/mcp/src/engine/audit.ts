@@ -1,0 +1,108 @@
+import { promises as fs } from "node:fs";
+import path from "node:path";
+
+export interface AuditReport {
+  root: string;
+  existingArchwright: boolean;
+  canonicalDocs: string[];
+  otherMarkdown: string[];
+  stackHints: { files: string[]; languages: string[] };
+  notes: string[];
+}
+
+const CANONICAL = new Set([
+  "AGENTS.md",
+  "docs/product.md",
+  "docs/architecture.md",
+  "docs/security.md",
+  "docs/governance.md",
+  "docs/data.md",
+  "docs/ops.md",
+  "docs/decisions.md",
+]);
+
+const SKIP = new Set(["node_modules", ".git", "dist", ".archwright", "coverage", ".next", "build", "out"]);
+
+const LANG_EXT: Record<string, string> = {
+  ".ts": "TypeScript",
+  ".tsx": "TypeScript",
+  ".js": "JavaScript",
+  ".jsx": "JavaScript",
+  ".py": "Python",
+  ".go": "Go",
+  ".rs": "Rust",
+  ".java": "Java",
+  ".rb": "Ruby",
+  ".php": "PHP",
+};
+
+async function walk(dir: string, root: string, out: string[]): Promise<void> {
+  let entries;
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const e of entries) {
+    if (SKIP.has(e.name)) continue;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) {
+      await walk(full, root, out);
+    } else if (e.isFile()) {
+      out.push(path.relative(root, full).split(path.sep).join("/"));
+    }
+  }
+}
+
+export async function audit(root: string): Promise<AuditReport> {
+  const files: string[] = [];
+  await walk(root, root, files);
+
+  const markdown = files.filter((f) => f.toLowerCase().endsWith(".md"));
+  const canonicalDocs = markdown.filter((f) => CANONICAL.has(f));
+  const otherMarkdown = markdown.filter((f) => !CANONICAL.has(f));
+
+  const stackFiles = files.filter((f) =>
+    ["package.json", "pyproject.toml", "requirements.txt", "go.mod", "Cargo.toml", "pom.xml", "Gemfile", "composer.json"].includes(path.basename(f)),
+  );
+
+  const languages = new Set<string>();
+  for (const f of files) {
+    const lang = LANG_EXT[path.extname(f).toLowerCase()];
+    if (lang) languages.add(lang);
+  }
+
+  const notes: string[] = [];
+  if (otherMarkdown.length > 0) notes.push(`${otherMarkdown.length} non-canonical markdown file(s) found; consider consolidating (docs/archive/).`);
+  if (canonicalDocs.length === 0) notes.push("No archwright documents found; this looks greenfield or unadopted.");
+
+  return {
+    root,
+    existingArchwright: canonicalDocs.length > 0,
+    canonicalDocs,
+    otherMarkdown,
+    stackHints: { files: stackFiles, languages: [...languages].sort() },
+    notes,
+  };
+}
+
+export async function consolidate(root: string, report: AuditReport): Promise<{ moved: string[] }> {
+  const archive = path.join(root, "docs", "archive");
+  await fs.mkdir(archive, { recursive: true });
+  const moved: string[] = [];
+
+  for (const rel of report.otherMarkdown) {
+    if (rel.startsWith("docs/archive/")) continue;
+    const src = path.join(root, rel);
+    const dest = path.join(archive, rel.split("/").join("__"));
+    try {
+      await fs.rename(src, dest);
+    } catch {
+      await fs.copyFile(src, dest);
+      await fs.unlink(src);
+    }
+    moved.push(`${rel} -> docs/archive/${path.basename(dest)}`);
+  }
+
+  return { moved };
+}
