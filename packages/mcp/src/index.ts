@@ -7,5 +7,6 @@ export * from "./engine/generate.js";
 export * from "./engine/validate.js";
 export * from "./engine/context.js";
 export * from "./engine/audit.js";
+export * from "./engine/root.js";
 export * from "./data/frameworks.js";
 export * from "./data/playbooks.js";

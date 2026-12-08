@@ -21,3 +21,7 @@ args = ["-y", "archwright-mcp"]
 Then ask your agent: **"run archwright init"**.
 
 See the main repository for full documentation and configs for Cursor, Gemini CLI, and Zed.
+
+## Project root
+
+Writes go to the project root, resolved in order: a `root` tool argument, `ARCHWRIGHT_ROOT`, or the nearest folder (up from the working directory) containing `.archwright/`, `AGENTS.md`, `.git/`, or `package.json`.

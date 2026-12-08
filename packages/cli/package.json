@@ -1,6 +1,6 @@
 {
   "name": "archwright",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Archwright bootstrap CLI — writes a starter AGENTS.md and prints MCP config for your host.",
   "license": "MIT",
   "author": "Paris Chloros",

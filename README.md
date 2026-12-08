@@ -86,6 +86,16 @@ npx archwright init --host claude
 
 Then restart your agent and say: **"run archwright init"** (greenfield) or **"run archwright audit"** (existing project).
 
+## Project root
+
+Archwright writes into your project's root folder. It resolves the root in this order:
+
+1. a `root` argument passed to a tool call,
+2. the `ARCHWRIGHT_ROOT` environment variable,
+3. the nearest folder (walking up from the working directory) containing `.archwright/`, `AGENTS.md`, `.git/`, or `package.json`.
+
+If your agent launches MCP servers from somewhere unexpected, either set `ARCHWRIGHT_ROOT` or pass `root`.
+
 ## Tools
 
 | Tool | Purpose |
