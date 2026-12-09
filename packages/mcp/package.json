@@ -1,6 +1,6 @@
 {
   "name": "archwright-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Archwright MCP server — deterministic engine for architecture, security, and governance charters.",
   "license": "MIT",
   "author": "Paris Chloros",

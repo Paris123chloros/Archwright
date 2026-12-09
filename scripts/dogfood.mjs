@@ -1,0 +1,100 @@
+#!/usr/bin/env node
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  applyAnswers,
+  computeConfidence,
+  emptySpec,
+  generate,
+  loadConfig,
+  saveSpec,
+  seedChecklist,
+  updateProject,
+} from "../packages/mcp/dist/index.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "..");
+
+const answers = {
+  "product-scope":
+    "Archwright turns an idea into an architecture, security, and governance charter that AI coding agents can follow deterministically.",
+  "product-users": "Developers and maintainers using AI coding agents; small open-source teams.",
+  "product-features":
+    "Deterministic intake and confidence; charter generation with preview and backups; feature intake; drift detection and sync; a CLI for setup, status, doctor, export, and monorepo discovery.",
+  "product-nongoals": "No bundled LLM or API keys; no hosted service; no telemetry.",
+  "product-scale": "Local, single-user usage; thousands of installs.",
+  "data-entities": "A JSON spec, a context graph, generated markdown docs, config, and backup snapshots.",
+  "data-pii": "No personal data is processed beyond the project metadata the user chooses to record.",
+  "data-retention": "Spec, docs, and backups stay in the repository; backups are pruned by backupRetention.",
+  "data-integrity":
+    "Files are written per file with the spec as the source of truth; a content hash tracks generation.",
+  "arch-type": "An MCP server plus a CLI, distributed as Node.js packages.",
+  "arch-stack": "TypeScript, Node.js >= 18, @modelcontextprotocol/sdk, Prettier, Vitest.",
+  "arch-integrations": "MCP hosts (Claude Code, Codex, Cursor, Gemini, Zed); no network calls at runtime.",
+  "arch-scale": "Local, low-resource usage; generation is bounded by the file count.",
+  "arch-team": "Small open-source team with one approving review and CI gates.",
+  "sec-auth": "No server authentication; the MCP host controls access and the CLI runs locally.",
+  "sec-compliance": "Dependency hygiene and license compliance; no regulated personal data.",
+  "sec-threats": "Path traversal and unintended file writes; protect project files and backups.",
+  "sec-secrets": "No secrets are stored; agents supply their own credentials.",
+  "sec-monitoring": "Validation output and CI logs; no runtime telemetry.",
+  "gov-review": "Require one approving review; CI must pass before merge.",
+  "gov-branching": "Trunk-based development with short-lived branches.",
+  "gov-testing": "Build, type-check, unit/integration tests, smoke, and demo must pass in CI.",
+  "gov-docs": "README, CHANGELOG, SECURITY, playbooks, and the generated charter stay current.",
+  "ops-env": "Local development, GitHub Actions CI, and npm publishing.",
+  "ops-cicd": "GitHub Actions on Node 18, 20, and 22.",
+  "ops-observability": "CI logs, validation results, and doctor output; no runtime telemetry.",
+  "ops-backup": "Generated docs are backed up under .archwright/backups with retention pruning.",
+};
+
+const spec = emptySpec();
+updateProject(spec, {
+  project: {
+    name: "Archwright",
+    type: "other",
+    description:
+      "An MCP server and CLI that turns an idea into an architecture, security, and governance charter an AI agent can follow.",
+    users: ["Developers using AI coding agents", "Open-source maintainers"],
+    scale: "Local, single-user usage; thousands of installs",
+    nonGoals: ["No bundled LLM or API keys", "No hosted service", "No telemetry"],
+  },
+  stack: {
+    backend: ["TypeScript", "Node.js >= 18", "@modelcontextprotocol/sdk"],
+    database: [],
+    frontend: [],
+    infra: ["GitHub Actions", "npm"],
+  },
+  compliance: ["OWASP-Top10", "MIT"],
+  team: { size: 2, reviewModel: "one reviewer" },
+  invariants: [
+    { id: "INV-1", text: "Never ship a bundled LLM or require an API key.", owner: "product" },
+    {
+      id: "INV-2",
+      text: "Generation never overwrites an existing charter file without a backup.",
+      owner: "architecture",
+    },
+    { id: "INV-3", text: "Confidence is computed deterministically from checklist coverage.", owner: "product" },
+  ],
+});
+
+const config = await loadConfig(root);
+seedChecklist(spec, config.locale);
+
+for (let round = 0; round < 20; round++) {
+  const confidence = computeConfidence(spec, config.confidenceThreshold, config.minAnswerLength);
+  if (confidence.meetsThreshold || confidence.openItems.length === 0) break;
+  applyAnswers(
+    spec,
+    confidence.openItems.map((item) => ({
+      id: item.id,
+      answer: answers[item.id] ?? "Documented in the project charter and README.",
+    })),
+  );
+  seedChecklist(spec, config.locale);
+}
+
+await saveSpec(root, spec);
+const result = await generate(spec, root);
+console.log(`Dogfooded Archwright's own charter: ${result.files.length} file(s).`);
+for (const file of result.files) console.log(`  - ${file}`);

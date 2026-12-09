@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { buildStatus, exportCharter, formatDoctor, listCharters, resolveCliRoot, runDoctor } from "./commands.js";
+import { createReadlineIO, runWizard } from "./wizard.js";
+import { resolveRoot } from "archwright-mcp";
 
 const STARTER_AGENTS = `# Project Archwright
 
@@ -51,6 +54,10 @@ function getFlag(argv: string[], name: string): string | undefined {
   return i >= 0 ? argv[i + 1] : undefined;
 }
 
+function hasFlag(argv: string[], ...names: string[]): boolean {
+  return names.some((name) => argv.includes(name));
+}
+
 function printConfigs(host?: string): void {
   if (host && CONFIGS[host]) {
     console.log(`\n${CONFIGS[host]}\n`);
@@ -70,6 +77,12 @@ function printHelp(): void {
 
 Usage:
   archwright init [--root <dir>] [--host <name>]   Write a starter AGENTS.md and print MCP config
+  archwright init --interactive [--root <dir>]     Run the guided setup wizard
+  archwright wizard [--root <dir>] [--yes]         Answer questions and generate the charter
+  archwright status [--root <dir>]                 Show confidence, open questions, and next step
+  archwright doctor [--root <dir>]                 Check the spec, graph, config, and generated docs
+  archwright list [--root <dir>]                   Find charters in a monorepo
+  archwright export [--root <dir>] [--out <dir>]   Copy the generated charter to an output directory
   archwright config [--host <name>]                Print MCP config for a host
   archwright help                                  Show this help
 
@@ -77,27 +90,93 @@ Hosts: ${Object.keys(CONFIGS).join(", ")}
 `);
 }
 
+async function runInit(argv: string[]): Promise<void> {
+  const root = path.resolve(getFlag(argv, "--root") ?? process.cwd());
+
+  if (hasFlag(argv, "--interactive", "-i")) {
+    const io = await createReadlineIO();
+    try {
+      await runWizard(resolveRoot(getFlag(argv, "--root")), io, { yes: hasFlag(argv, "--yes") });
+    } finally {
+      io.close();
+    }
+    return;
+  }
+
+  const agentsPath = path.join(root, "AGENTS.md");
+  try {
+    await fs.access(agentsPath);
+    console.log(`AGENTS.md already exists at ${agentsPath}`);
+  } catch {
+    await fs.writeFile(agentsPath, STARTER_AGENTS, "utf8");
+    console.log(`Wrote starter ${agentsPath}`);
+  }
+  console.log('\nAdd the Archwright MCP server to your agent, then say: "run archwright init"\n');
+  console.log('Or run "archwright init --interactive" to set up without an agent.\n');
+  printConfigs(getFlag(argv, "--host"));
+}
+
+async function runWizardCommand(argv: string[]): Promise<void> {
+  const root = resolveCliRoot(getFlag(argv, "--root"), resolveRoot());
+  const io = await createReadlineIO();
+  try {
+    const result = await runWizard(root, io, { yes: hasFlag(argv, "--yes") });
+    console.log(`\nWizard complete: ${result.overall}% confidence.`);
+  } finally {
+    io.close();
+  }
+}
+
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const cmd = argv[0] ?? "help";
 
   if (cmd === "init") {
-    const root = path.resolve(getFlag(argv, "--root") ?? process.cwd());
-    const agentsPath = path.join(root, "AGENTS.md");
-    try {
-      await fs.access(agentsPath);
-      console.log(`AGENTS.md already exists at ${agentsPath}`);
-    } catch {
-      await fs.writeFile(agentsPath, STARTER_AGENTS, "utf8");
-      console.log(`Wrote starter ${agentsPath}`);
-    }
-    console.log('\nAdd the Archwright MCP server to your agent, then say: "run archwright init"\n');
-    printConfigs(getFlag(argv, "--host"));
+    await runInit(argv);
+    return;
+  }
+
+  if (cmd === "wizard") {
+    await runWizardCommand(argv);
+    return;
+  }
+
+  if (cmd === "status") {
+    const root = resolveCliRoot(getFlag(argv, "--root"), resolveRoot());
+    console.log(await buildStatus(root));
+    return;
+  }
+
+  if (cmd === "doctor") {
+    const root = resolveCliRoot(getFlag(argv, "--root"), resolveRoot());
+    const result = await runDoctor(root);
+    console.log(formatDoctor(result));
+    if (!result.ok) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "list") {
+    const root = resolveCliRoot(getFlag(argv, "--root"), resolveRoot());
+    console.log(await listCharters(root));
+    return;
+  }
+
+  if (cmd === "export") {
+    const root = resolveCliRoot(getFlag(argv, "--root"), resolveRoot());
+    const outDir = getFlag(argv, "--out") ?? path.join(root, "archwright-export");
+    const result = await exportCharter(root, outDir);
+    console.log(`Exported ${result.files.length} file(s) to ${result.out}:`);
+    for (const file of result.files) console.log(`  - ${file}`);
     return;
   }
 
   if (cmd === "config") {
     printConfigs(getFlag(argv, "--host"));
+    return;
+  }
+
+  if (cmd === "version" || cmd === "--version" || cmd === "-v") {
+    console.log("archwright 0.3.0");
     return;
   }
 

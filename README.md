@@ -87,6 +87,22 @@ npx archwright init --host claude
 
 Then restart your agent and say: **"run archwright init"** (greenfield) or **"run archwright audit"** (existing project).
 
+### CLI without an agent
+
+The CLI can also drive the engine directly, so you can set up and inspect a charter without an MCP-capable agent:
+
+```bash
+npx archwright wizard            # guided setup: project details, questions, proposal, generate
+npx archwright init --interactive
+npx archwright status            # confidence, per-area breakdown, open questions, next step
+npx archwright doctor            # checks spec, graph, config, and generated docs
+npx archwright list              # find nested charters in a monorepo
+npx archwright export --out ./charter-export
+npx archwright status --root ./my-project
+```
+
+`archwright wizard --yes` skips the final confirmation and generates at the end. When you answer a question, press Enter to mark it N/A or type `done` to stop early.
+
 ## Project root
 
 Archwright writes into your project's root folder. It resolves the root in this order:
@@ -97,23 +113,28 @@ Archwright writes into your project's root folder. It resolves the root in this 
 
 If your agent launches MCP servers from somewhere unexpected, either set `ARCHWRIGHT_ROOT` or pass `root`.
 
+Root detection prefers the nearest `.archwright/` or `AGENTS.md`, so a monorepo can hold one charter per package. Use `archwright list` to discover them, and pass `root`/`--root` to target a specific package.
+
 ## Tools
 
 | Tool | Purpose |
 |------|---------|
 | `archwright_init` | Create `.archwright/`, seed the spec, return the playbook (`new` or `adopt`) |
-| `archwright_update_project` | Record project fields, stack, compliance, team, invariants |
+| `archwright_next` | Return the single next best action and the exact tool call to take |
+| `archwright_update_project` | Record project fields; direct fields replace, `append`/`remove` adjust lists, `preset` bootstraps a stack |
 | `archwright_questions` | Next adaptive question batch (least-covered areas first) |
-| `archwright_record_answers` | Record answers by id, update confidence |
-| `archwright_confidence` | Deterministic per-area + overall confidence |
+| `archwright_record_answers` | Record answers by id, reopen items (`status: "open"`), or reset with `reset` |
+| `archwright_confidence` | Deterministic per-area + overall confidence, including the open items that block the threshold |
 | `archwright_propose` | Baseline architecture/security/governance proposal |
-| `archwright_apply_decisions` | Append approved decisions with rationale |
-| `archwright_generate` | Write docs + graph (refuses below 95% unless force+ack) |
-| `archwright_context` | Minimal read set for a task (context router) |
-| `archwright_feature` | Intake a new feature: route to affected areas, surface guardrails + questions, record it |
+| `archwright_apply_decisions` | Append decisions with rationale; `feature` links them to a feature |
+| `archwright_generate` | Write docs + graph (refuses below the threshold unless force+ack); `dryRun` previews, edits are backed up |
+| `archwright_context` | Minimal read set for a task (context router); pass `areas` to force nodes |
+| `archwright_feature` | Intake a feature: route areas, surface guardrails + questions, store answers/status, record it |
+| `archwright_sync` | Detect drift between the spec and generated charter; `apply=true` regenerates |
 | `archwright_validate` | Graph integrity: reachability, orphans, front-matter, node cap |
-| `archwright_audit` | Scan existing project; consolidate md sprawl to `docs/archive/` |
+| `archwright_audit` | Scan an existing project for docs, stack, sprawl, and prefill suggestions |
 | `archwright_status` | Current spec summary + confidence + open questions |
+| `archwright_config` | Read or update config (threshold, answer length, retention, output paths, locale) |
 
 ## Adding features after generation
 
@@ -125,13 +146,59 @@ Once a charter exists, use `archwright_feature` to add a feature without losing 
    - relevant invariants, security controls, and governance rules,
    - related past decisions, and
    - feature questions to resolve before building.
-3. Answer the questions, update only the affected docs, and record the durable decision with `archwright_apply_decisions`.
+3. Answer the questions, update only the affected docs, and record the durable decision with `archwright_apply_decisions` (pass `feature` to link it).
+
+`archwright_feature` also accepts `answers` (`{ question, answer }[]`) and a `status` (`proposed`, `designed`, `building`, `shipped`). Answers are stored on the feature and rendered under **Feature details** in `docs/product.md`; linked decisions appear both on the feature and in `docs/decisions.md`.
 
 The feature is stored in `.archwright/spec.json` under `features` and rendered into `docs/product.md` on the next `archwright_generate`. Re-recording with the same name updates it in place. The same flow is available as the `archwright://playbook/feature` resource.
+
+## Adopting an existing project
+
+`archwright_init` with `mode: "adopt"` scans the repository and applies low-risk prefill before asking anything:
+
+- project name/description from `README.md` and `package.json`,
+- stack from dependencies (`react` → React, `pg` → PostgreSQL, etc.) and Python manifests,
+- project type from the detected stack,
+- compliance mentions (GDPR, HIPAA, PCI-DSS, SOC 2, ISO 27001),
+- checklist answers from README sections (features, users, non-goals) and dependency signals.
+
+Prefill only fills empty fields and open questions; it never overwrites what you provided. The applied changes are returned as `prefillApplied` (and shown in `archwright_audit` under `prefill`). Run `archwright_audit` with `prefill: true` to apply suggestions to an existing spec later.
 
 ## Confidence model
 
 Each area (product, data, architecture, security, governance, ops) has a checklist. Confidence = resolved items / total items. Overall = average across areas. Generation is blocked below **95%** unless you explicitly override (`force=true, ack=true`). If you opt out early, Archwright shows the actual percentages and under-specified areas, and requires a second confirmation.
+
+The threshold is configurable via `archwright_config` (stored in `.archwright/config.json`, clamped to 50-100). `archwright_confidence` and `archwright_next` return the exact open items that block the threshold, so the agent can resolve gaps instead of guessing.
+
+`minAnswerLength` (default 3) makes confidence honest: an item counts only when it is marked N/A or answered with enough text. Short answers are reported with `reason: "short"` instead of silently passing.
+
+Other config keys: `backupRetention` (default 10), `docsDir` (default `docs`), `agentsFile` (default `AGENTS.md`), and `locale` (`en` or `es` for the question bank).
+
+An item can be reopened for editing by recording it with `status: "open"`, or reset in bulk with `reset: { all: true }`, `reset: { area: "security" }`, or `reset: { ids: [...] }`.
+
+### Adaptive checklists
+
+Question seeding adapts to the project so you are not asked irrelevant questions:
+
+- **Project type** decides which areas apply (for example, a `library` is not asked data-storage questions; its data area stays at 100% and is simply not seeded).
+- **`relevantWhen` triggers** make some questions optional. A question such as retention or backups is only seeded once the project context (description, stack, compliance, answers) mentions a matching signal. Questions without triggers are always asked.
+- Context changes can add newly relevant questions, so a later answer may introduce a follow-up question. `archwright_next` will point at it.
+
+### Presets and localization
+
+`archwright_update_project` accepts a `preset` (`saas`, `api`, `cli`, `mobile`, `library`, `data-ml`) that fills an empty project's type, stack, compliance, and review model in one call; explicit fields still override the preset.
+
+Set `locale` to `es` with `archwright_config` to serve the question bank in Spanish (`en` is the default). Answers and generated docs stay in the language you write them.
+
+### Preview and backups
+
+`archwright_generate` supports `dryRun: true`, which returns the planned files, their `create`/`update`/`unchanged` status, and the confidence report without writing anything. A dry run is allowed even below the threshold so you can inspect a weak charter safely.
+
+A real generate backs up any changed `AGENTS.md` or `docs/*` file to `.archwright/backups/<timestamp>/` before overwriting it (disable with `backup: false`). Old snapshots are pruned to `backupRetention` (default 10). Unchanged files are left untouched and reported as `unchanged`.
+
+### Drift and sync
+
+`archwright_sync` compares the spec with the files on disk and reports `missing` and `stale` charter files. It uses a content hash stored at generation time to distinguish `manualEdits` (the spec is unchanged) from `staleFromSpec` (the spec changed since generation). Run it with `apply: true` to regenerate and reconcile; existing docs are backed up first. `archwright_next` automatically recommends `sync` when drift is detected.
 
 ## Generated layout
 
@@ -140,6 +207,8 @@ AGENTS.md
 docs/{product,architecture,security,governance,data,ops,decisions}.md
 .archwright/spec.json   # includes recorded features
 .archwright/graph.json
+.archwright/config.json # optional (e.g. confidenceThreshold)
+.archwright/backups/    # prior AGENTS.md/docs before overwrite
 docs/archive/        # old md files moved here during adoption
 ```
 

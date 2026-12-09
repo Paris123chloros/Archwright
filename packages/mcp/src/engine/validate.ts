@@ -19,7 +19,11 @@ export async function validate(root: string): Promise<ValidationResult> {
   try {
     graph = JSON.parse(await fs.readFile(graphPath(root), "utf8")) as Graph;
   } catch {
-    return { ok: false, errors: [".archwright/graph.json is missing or invalid. Run archwright_generate first."], warnings };
+    return {
+      ok: false,
+      errors: [".archwright/graph.json is missing or invalid. Run archwright_generate first."],
+      warnings,
+    };
   }
 
   const nodeIds = Object.keys(graph.nodes);

@@ -17,7 +17,7 @@ function answerAll(spec: ReturnType<typeof emptySpec>): void {
   for (const area of areas) {
     for (const item of spec.areas[area].checklist) {
       item.status = "answered";
-      item.answer = "x";
+      item.answer = "answer";
     }
   }
 }
@@ -39,7 +39,10 @@ describe("questions and answers", () => {
     const batches = selectQuestions(spec, { limit: 5 });
     expect(batches.length).toBeGreaterThan(0);
     const ids = batches.flatMap((b) => b.items.map((i) => i.id));
-    const res = applyAnswers(spec, ids.map((id) => ({ id, answer: "answer" })));
+    const res = applyAnswers(
+      spec,
+      ids.map((id) => ({ id, answer: "answer" })),
+    );
     expect(res.updated).toBe(ids.length);
   });
 });

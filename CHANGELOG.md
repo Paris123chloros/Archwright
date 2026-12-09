@@ -1,0 +1,62 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.3.0] - 2026-12-09
+
+### Added
+
+- `archwright_next` returns the single next action and exact tool call.
+- Reopen answers with `status: "open"` and bulk reset via `reset` (`all`, `area`, `ids`).
+- Confidence reports include the open items that block the threshold.
+- Configurable confidence threshold via `archwright_config` / `.archwright/config.json`.
+- Configurable `minAnswerLength` so vague answers do not inflate confidence.
+- Configurable output paths (`docsDir`, `agentsFile`) and `backupRetention`.
+- Context router synonyms, light stemming, explicit `areas` overrides, and match reasons.
+- `archwright_generate` `dryRun` preview with `create`/`update`/`unchanged` statuses.
+- Timestamped backups of changed charter files, with retention pruning.
+- Adaptive checklists: project-type area pruning and `relevantWhen` triggers.
+- `archwright_sync` drift detection, with manual-edit vs spec-change classification.
+- Adopt prefill from `package.json`/`README.md` (project, stack, type, compliance, answers).
+- Feature answers, lifecycle status, and decision linkage (`archwright_feature`, `archwright_apply_decisions`).
+- Localized question bank (English and Spanish) via the `locale` config key.
+- Validated `archwright_update_project` with `append`/`remove` semantics and invariant ids.
+- Repo presets via `update_project` (`preset`), and charter discovery (`discoverCharters`).
+- CLI: `status`, `doctor`, interactive `wizard`/`init --interactive`, and `export`/`list`.
+- Tests for server dispatch, adaptive intake, prefill, drift, features, and CLI.
+
+### Changed
+
+- `archwright_generate` is non-destructive by default: unchanged files are skipped and
+  overwritten user-facing files are backed up first.
+- `archwright_context` accepts explicit `areas`.
+- `archwright_init` with `mode: "adopt"` applies safe prefill automatically.
+- Generated docs include feature status, feature answers, and linked decisions.
+- Smoke test exercises `archwright_next` and `archwright_sync`.
+
+### Fixed
+
+- Short trigger tokens (e.g. `ci`) no longer match unrelated words such as "decision".
+- Legacy specs without `features`, `answers`, or `decisionIds` are normalized on load.
+- Root resolution honours the nearest `.archwright`/`AGENTS.md` in monorepos.
+
+## [0.2.0] - 2025
+
+### Added
+
+- Feature intake with guardrails, doc updates, and recorded features.
+- Context graph, validation, audit/consolidation, and deterministic confidence gating.
+- MCP resources for spec, graph, and playbooks.
+- Bootstrap CLI that writes `AGENTS.md` and prints host MCP config.
+
+## [0.1.0] - 2025
+
+### Added
+
+- Initial Archwright engine: spec, question bank, confidence, proposal, generation.
+
+[0.3.0]: https://github.com/Paris123chloros/Archwright/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/Paris123chloros/Archwright/releases/tag/v0.2.0
+[0.1.0]: https://github.com/Paris123chloros/Archwright/releases/tag/v0.1.0

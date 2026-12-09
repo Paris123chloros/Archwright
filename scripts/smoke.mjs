@@ -39,6 +39,14 @@ const featureData = JSON.parse(feature.content?.[0]?.text ?? "{}");
 const featureOk = !feature.isError && (featureData.feature?.areas ?? []).includes("security");
 console.log("FEATURE_OK:", featureOk);
 
+const next = await client.callTool({ name: "archwright_next", arguments: {} });
+const nextData = JSON.parse(next.content?.[0]?.text ?? "{}");
+console.log("NEXT_STAGE:", nextData.stage);
+
+const sync = await client.callTool({ name: "archwright_sync", arguments: {} });
+const syncData = JSON.parse(sync.content?.[0]?.text ?? "{}");
+console.log("SYNC_OK:", typeof syncData.summary === "string");
+
 await client.close();
 await rm(dir, { recursive: true, force: true });
 console.log("SMOKE_OK");

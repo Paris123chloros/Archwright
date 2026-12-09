@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { promises as fs } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -8,42 +10,82 @@ import {
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { AREA_IDS, AreaId, Decision, Invariant, ProjectInfo, Stack, Team, Spec } from "./types.js";
-import { emptySpec, graphPath, loadSpec, saveSpec } from "./engine/spec.js";
-import { computeConfidence } from "./engine/confidence.js";
-import { applyAnswers, seedChecklist, selectQuestions } from "./engine/questions.js";
+import { AREA_IDS, ArchwrightConfig, AreaId, FeatureAnswer, FeatureStatus, ResetOptions, Spec } from "./types.js";
+import { emptySpec, graphPath, loadConfig, loadSpec, saveConfig, saveSpec } from "./engine/spec.js";
+import { computeConfidence, normalizeMinAnswerLength, normalizeThreshold } from "./engine/confidence.js";
+import { applyAnswers, resetAnswers, seedChecklist, selectQuestions } from "./engine/questions.js";
 import { propose } from "./engine/propose.js";
 import { generate } from "./engine/generate.js";
+import { detectDrift } from "./engine/drift.js";
 import { validate } from "./engine/validate.js";
 import { readSetForTask } from "./engine/context.js";
 import { analyzeFeature, recordFeature } from "./engine/feature.js";
+import { appendDecisions, DecisionInput } from "./engine/decisions.js";
+import { updateProject, ProjectPatch } from "./engine/project.js";
+import { applyPrefill } from "./engine/prefill.js";
 import { audit, consolidate } from "./engine/audit.js";
+import { nextStep } from "./engine/next.js";
 import { buildGraph } from "./templates/docs.js";
 import { ADOPT_PLAYBOOK, FEATURE_PLAYBOOK, INIT_PLAYBOOK } from "./data/playbooks.js";
+import { SUPPORTED_LOCALES } from "./data/locales.js";
 import { resolveRoot } from "./engine/root.js";
+import { normalizeAgentsFile, normalizeBackupRetention, normalizeDocsDir } from "./engine/paths.js";
 
 const ROOT_PROP = {
   type: "string",
-  description: "Optional absolute project root. Defaults to ARCHWRIGHT_ROOT or the nearest project root detected from the working directory.",
+  description:
+    "Optional absolute project root. Defaults to ARCHWRIGHT_ROOT or the nearest project root detected from the working directory.",
 };
 
-const TOOLS = [
+export const TOOLS = [
   {
     name: "archwright_init",
-    description: "Initialize Archwright. mode='new' for greenfield, 'adopt' for an existing project. Returns the playbook and first questions.",
-    inputSchema: { type: "object", properties: { mode: { type: "string", enum: ["new", "adopt"] }, root: ROOT_PROP }, required: ["mode"] },
+    description:
+      "Initialize Archwright. mode='new' for greenfield, 'adopt' for an existing project. Returns the playbook and first questions.",
+    inputSchema: {
+      type: "object",
+      properties: { mode: { type: "string", enum: ["new", "adopt"] }, root: ROOT_PROP },
+      required: ["mode"],
+    },
+  },
+  {
+    name: "archwright_next",
+    description: "Return the single next best action and the exact tool call to take, based on the current spec.",
+    inputSchema: { type: "object", properties: { root: ROOT_PROP } },
   },
   {
     name: "archwright_update_project",
-    description: "Update structured project fields (project, stack, compliance, team, invariants).",
+    description:
+      "Update project fields. Direct fields replace; use append/remove to add or remove list items without re-sending them.",
     inputSchema: {
       type: "object",
       properties: {
+        preset: { type: "string", description: "Starting preset: saas, api, cli, mobile, library, data-ml." },
         project: { type: "object" },
         stack: { type: "object" },
         compliance: { type: "array", items: { type: "string" } },
         team: { type: "object" },
         invariants: { type: "array", items: { type: "object" } },
+        append: {
+          type: "object",
+          description: "Add to existing lists (deduplicated).",
+          properties: {
+            project: { type: "object" },
+            stack: { type: "object" },
+            compliance: { type: "array", items: { type: "string" } },
+            invariants: { type: "array", items: { type: "object" } },
+          },
+        },
+        remove: {
+          type: "object",
+          description: "Remove from existing lists (case-insensitive; invariants by id).",
+          properties: {
+            project: { type: "object" },
+            stack: { type: "object" },
+            compliance: { type: "array", items: { type: "string" } },
+            invariantIds: { type: "array", items: { type: "string" } },
+          },
+        },
         root: ROOT_PROP,
       },
     },
@@ -51,12 +93,30 @@ const TOOLS = [
   {
     name: "archwright_questions",
     description: "Return the next batch of adaptive questions, prioritizing the least-covered areas.",
-    inputSchema: { type: "object", properties: { area: { type: "string" }, limit: { type: "number" }, root: ROOT_PROP } },
+    inputSchema: {
+      type: "object",
+      properties: { area: { type: "string" }, limit: { type: "number" }, root: ROOT_PROP },
+    },
   },
   {
     name: "archwright_record_answers",
-    description: "Record answers to checklist questions by id, then return updated confidence.",
-    inputSchema: { type: "object", properties: { answers: { type: "array", items: { type: "object" } }, root: ROOT_PROP }, required: ["answers"] },
+    description: "Record answers to checklist questions by id, reopen or reset items, then return updated confidence.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        answers: { type: "array", items: { type: "object" } },
+        reset: {
+          type: "object",
+          description: "Reopen items so they count against confidence again. Scope by all, area, or ids.",
+          properties: {
+            all: { type: "boolean" },
+            area: { type: "string", enum: AREA_IDS },
+            ids: { type: "array", items: { type: "string" } },
+          },
+        },
+        root: ROOT_PROP,
+      },
+    },
   },
   {
     name: "archwright_confidence",
@@ -70,32 +130,102 @@ const TOOLS = [
   },
   {
     name: "archwright_apply_decisions",
-    description: "Append approved decisions to the spec and decision log.",
-    inputSchema: { type: "object", properties: { decisions: { type: "array", items: { type: "object" } }, root: ROOT_PROP }, required: ["decisions"] },
+    description: "Append approved decisions to the spec and decision log, optionally linking them to a feature.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        decisions: { type: "array", items: { type: "object" } },
+        feature: { type: "string", description: "Optional feature id or name to link the decisions to." },
+        root: ROOT_PROP,
+      },
+      required: ["decisions"],
+    },
   },
   {
     name: "archwright_generate",
-    description: "Write the canonical docs + graph from the spec. Refuses below the confidence threshold unless force+ack.",
-    inputSchema: { type: "object", properties: { force: { type: "boolean" }, ack: { type: "boolean" }, root: ROOT_PROP } },
+    description:
+      "Write the canonical docs + graph from the spec. Use dryRun=true to preview without writing. Refuses below the confidence threshold unless force+ack.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        force: { type: "boolean" },
+        ack: { type: "boolean" },
+        dryRun: { type: "boolean", description: "Return the planned files and statuses without writing." },
+        backup: { type: "boolean", description: "Back up existing AGENTS.md/docs before overwriting (default true)." },
+        root: ROOT_PROP,
+      },
+    },
   },
   {
     name: "archwright_context",
-    description: "Return the minimal set of charter nodes relevant to a task (context router).",
-    inputSchema: { type: "object", properties: { task: { type: "string" }, root: ROOT_PROP }, required: ["task"] },
+    description:
+      "Return the minimal set of charter nodes relevant to a task (context router), with optional explicit areas.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        task: { type: "string" },
+        areas: {
+          type: "array",
+          items: { type: "string", enum: AREA_IDS },
+          description: "Optional areas to force into the read set.",
+        },
+        root: ROOT_PROP,
+      },
+      required: ["task"],
+    },
   },
   {
     name: "archwright_feature",
-    description: "Intake a new feature onto an existing charter: route it to affected areas, return guardrails (invariants, controls, governance, related decisions), surface feature questions and doc updates, and record it in the spec.",
+    description:
+      "Intake a new feature onto an existing charter: route it to affected areas, return guardrails (invariants, controls, governance, related decisions), surface feature questions and doc updates, and record it in the spec.",
     inputSchema: {
       type: "object",
       properties: {
         description: { type: "string", description: "Plain-language explanation of the new feature." },
-        name: { type: "string", description: "Optional short feature name; reusing a name updates the feature instead of duplicating it." },
-        areas: { type: "array", items: { type: "string", enum: AREA_IDS }, description: "Optional explicit areas the feature touches." },
-        record: { type: "boolean", description: "Record the feature in the spec (default true). Set false for analysis only." },
+        name: {
+          type: "string",
+          description: "Optional short feature name; reusing a name updates the feature instead of duplicating it.",
+        },
+        areas: {
+          type: "array",
+          items: { type: "string", enum: AREA_IDS },
+          description: "Optional explicit areas the feature touches.",
+        },
+        status: {
+          type: "string",
+          enum: ["proposed", "designed", "building", "shipped"],
+          description: "Feature lifecycle status.",
+        },
+        answers: {
+          type: "array",
+          description: "Answers to the feature questions (stored on the feature).",
+          items: {
+            type: "object",
+            properties: { question: { type: "string" }, answer: { type: "string" } },
+            required: ["question", "answer"],
+          },
+        },
+        record: {
+          type: "boolean",
+          description: "Record the feature in the spec (default true). Set false for analysis only.",
+        },
         root: ROOT_PROP,
       },
       required: ["description"],
+    },
+  },
+  {
+    name: "archwright_sync",
+    description:
+      "Detect drift between the spec and the generated charter. apply=true regenerates to reconcile (edits are backed up).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        apply: { type: "boolean", description: "Regenerate to reconcile drift." },
+        force: { type: "boolean" },
+        ack: { type: "boolean" },
+        root: ROOT_PROP,
+      },
     },
   },
   {
@@ -105,17 +235,45 @@ const TOOLS = [
   },
   {
     name: "archwright_audit",
-    description: "Audit an existing project for docs, stack, and markdown sprawl. consolidate=true moves sprawl to docs/archive/.",
-    inputSchema: { type: "object", properties: { consolidate: { type: "boolean" }, root: ROOT_PROP } },
+    description:
+      "Audit an existing project for docs, stack, markdown sprawl, and prefill suggestions. consolidate=true moves sprawl; prefill=true applies suggestions.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        consolidate: { type: "boolean" },
+        prefill: { type: "boolean", description: "Apply prefill suggestions to the existing spec." },
+        root: ROOT_PROP,
+      },
+    },
   },
   {
     name: "archwright_status",
     description: "Return current spec summary, confidence, and open-question count.",
     inputSchema: { type: "object", properties: { root: ROOT_PROP } },
   },
+  {
+    name: "archwright_config",
+    description:
+      "Read or update Archwright config (threshold, answer length, retention, output paths, locale). Omit fields to read.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        confidenceThreshold: {
+          type: "number",
+          description: "Required confidence (50-100) before generation is allowed.",
+        },
+        minAnswerLength: { type: "number", description: "Minimum answer length (1-50) to count as resolved." },
+        backupRetention: { type: "number", description: "Number of backup snapshots to keep (1-100)." },
+        docsDir: { type: "string", description: "Directory for generated charter docs (default docs)." },
+        agentsFile: { type: "string", description: "Root charter file (default AGENTS.md)." },
+        locale: { type: "string", description: "Preferred question locale (en, es)." },
+        root: ROOT_PROP,
+      },
+    },
+  },
 ];
 
-const RESOURCES = [
+export const RESOURCES = [
   { uri: "archwright://playbook/init", name: "Greenfield intake playbook", mimeType: "text/markdown" },
   { uri: "archwright://playbook/adopt", name: "Existing-project playbook", mimeType: "text/markdown" },
   { uri: "archwright://playbook/feature", name: "Feature intake playbook", mimeType: "text/markdown" },
@@ -129,7 +287,7 @@ async function requireSpec(root: string): Promise<Spec> {
   return spec;
 }
 
-async function dispatch(name: string, args: Record<string, unknown>): Promise<unknown> {
+export async function dispatch(name: string, args: Record<string, unknown>): Promise<unknown> {
   const a = args as any;
   const root = resolveRoot(typeof a.root === "string" ? a.root : undefined);
 
@@ -138,28 +296,36 @@ async function dispatch(name: string, args: Record<string, unknown>): Promise<un
       const mode = a.mode === "adopt" ? "adopt" : "new";
       let spec = await loadSpec(root);
       const created = spec === null;
-      if (!spec) {
-        spec = emptySpec();
-        await saveSpec(root, spec);
-      }
+      if (!spec) spec = emptySpec();
+      const config = await loadConfig(root);
       if (mode === "adopt") {
         const report = await audit(root);
-        return { root, created, audit: report, spec, playbook: ADOPT_PLAYBOOK, nextQuestions: selectQuestions(spec) };
+        const prefillApplied = applyPrefill(spec, report.prefill);
+        seedChecklist(spec, config.locale);
+        await saveSpec(root, spec);
+        return {
+          root,
+          created,
+          audit: report,
+          prefillApplied,
+          spec,
+          playbook: ADOPT_PLAYBOOK,
+          nextQuestions: selectQuestions(spec),
+        };
       }
+      seedChecklist(spec, config.locale);
+      await saveSpec(root, spec);
       return { root, created, spec, playbook: INIT_PLAYBOOK, nextQuestions: selectQuestions(spec) };
     }
 
     case "archwright_update_project": {
       const spec = await requireSpec(root);
-      if (a.project) Object.assign(spec.project, a.project as Partial<ProjectInfo>);
-      if (a.stack) Object.assign(spec.stack, a.stack as Partial<Stack>);
-      if (Array.isArray(a.compliance)) spec.compliance = a.compliance as string[];
-      if (a.team) Object.assign(spec.team, a.team as Partial<Team>);
-      if (Array.isArray(a.invariants)) spec.invariants = a.invariants as Invariant[];
-      seedChecklist(spec);
-      const confidence = computeConfidence(spec);
+      const config = await loadConfig(root);
+      const result = updateProject(spec, a as ProjectPatch);
+      seedChecklist(spec, config.locale);
+      const confidence = computeConfidence(spec, config.confidenceThreshold, config.minAnswerLength);
       await saveSpec(root, spec);
-      return { root, spec, confidence };
+      return { root, ...result, spec, confidence };
     }
 
     case "archwright_questions": {
@@ -171,16 +337,20 @@ async function dispatch(name: string, args: Record<string, unknown>): Promise<un
 
     case "archwright_record_answers": {
       const spec = await requireSpec(root);
-      const answers = (a.answers ?? []) as { id: string; answer?: string; status?: "answered" | "na" }[];
+      const answers = (a.answers ?? []) as { id: string; answer?: string; status?: "open" | "answered" | "na" }[];
+      const reset = a.reset && typeof a.reset === "object" ? (a.reset as ResetOptions) : undefined;
+      const resetResult = reset ? resetAnswers(spec, reset) : undefined;
       const result = applyAnswers(spec, answers);
-      const confidence = computeConfidence(spec);
+      const config = await loadConfig(root);
+      const confidence = computeConfidence(spec, config.confidenceThreshold, config.minAnswerLength);
       await saveSpec(root, spec);
-      return { root, ...result, confidence };
+      return { root, ...result, ...(resetResult ? { reset: resetResult.reset } : {}), confidence };
     }
 
     case "archwright_confidence": {
       const spec = await requireSpec(root);
-      const confidence = computeConfidence(spec);
+      const config = await loadConfig(root);
+      const confidence = computeConfidence(spec, config.confidenceThreshold, config.minAnswerLength);
       await saveSpec(root, spec);
       return { root, ...confidence };
     }
@@ -192,25 +362,22 @@ async function dispatch(name: string, args: Record<string, unknown>): Promise<un
 
     case "archwright_apply_decisions": {
       const spec = await requireSpec(root);
-      const incoming = (a.decisions ?? []) as Partial<Decision>[];
-      const start = spec.decisions.length + 1;
-      const date = new Date().toISOString().slice(0, 10);
-      incoming.forEach((d, i) => {
-        spec.decisions.push({
-          id: d.id ?? `D${start + i}`,
-          date: d.date ?? date,
-          area: (d.area ?? "architecture") as AreaId,
-          what: d.what ?? "",
-          why: d.why ?? "",
-        });
-      });
+      const incoming = (a.decisions ?? []) as DecisionInput[];
+      const featureRef = typeof a.feature === "string" ? a.feature : undefined;
+      const result = appendDecisions(spec, incoming, featureRef);
       await saveSpec(root, spec);
-      return { root, decisions: spec.decisions };
+      return { root, decisions: spec.decisions, added: result.decisions, linkedFeature: result.linkedFeature };
     }
 
     case "archwright_generate": {
       const spec = await requireSpec(root);
-      const result = await generate(spec, root, { force: Boolean(a.force), ack: Boolean(a.ack) });
+      const result = await generate(spec, root, {
+        force: Boolean(a.force),
+        ack: Boolean(a.ack),
+        dryRun: Boolean(a.dryRun),
+        backup: a.backup === undefined ? undefined : Boolean(a.backup),
+      });
+      if (result.dryRun) return { root, ...result };
       const validation = await validate(root);
       return { root, ...result, validation };
     }
@@ -223,7 +390,10 @@ async function dispatch(name: string, args: Record<string, unknown>): Promise<un
       } catch {
         graph = buildGraph();
       }
-      return { root, ...readSetForTask(graph, task) };
+      const areas = Array.isArray(a.areas)
+        ? (a.areas as unknown[]).filter((x): x is AreaId => typeof x === "string" && (AREA_IDS as string[]).includes(x))
+        : [];
+      return { root, ...readSetForTask(graph, task, { areas }) };
     }
 
     case "archwright_feature": {
@@ -240,13 +410,24 @@ async function dispatch(name: string, args: Record<string, unknown>): Promise<un
         ? (a.areas as unknown[]).filter((x): x is AreaId => typeof x === "string" && (AREA_IDS as string[]).includes(x))
         : [];
       const name = typeof a.name === "string" ? a.name : undefined;
+      const status = typeof a.status === "string" ? (a.status as FeatureStatus) : undefined;
+      const answers = Array.isArray(a.answers) ? (a.answers as FeatureAnswer[]) : undefined;
       const analysis = analyzeFeature(spec, graph, { description, name, areas: explicitAreas });
       let recorded = null;
       if (a.record !== false) {
-        recorded = recordFeature(spec, { description, name }, analysis.feature.areas);
+        recorded = recordFeature(spec, { description, name, status, answers }, analysis.feature.areas);
         await saveSpec(root, spec);
       }
       return { root, recorded, ...analysis };
+    }
+
+    case "archwright_sync": {
+      const spec = await requireSpec(root);
+      const drift = await detectDrift(spec, root);
+      if (!a.apply) return { root, ...drift };
+      const result = await generate(spec, root, { force: Boolean(a.force), ack: Boolean(a.ack) });
+      const validation = await validate(root);
+      return { root, drift, applied: result, validation };
     }
 
     case "archwright_validate": {
@@ -255,21 +436,25 @@ async function dispatch(name: string, args: Record<string, unknown>): Promise<un
 
     case "archwright_audit": {
       const report = await audit(root);
-      if (a.consolidate) {
-        const moved = await consolidate(root, report);
-        return { ...report, consolidated: moved };
+      let moved: { moved: string[] } | null = null;
+      if (a.consolidate) moved = await consolidate(root, report);
+      let prefillApplied: { fields: string[]; answers: string[] } | null = null;
+      if (a.prefill) {
+        const spec = await requireSpec(root);
+        const config = await loadConfig(root);
+        prefillApplied = applyPrefill(spec, report.prefill);
+        seedChecklist(spec, config.locale);
+        await saveSpec(root, spec);
       }
-      return report;
+      return { ...report, ...(moved ? { consolidated: moved } : {}), ...(prefillApplied ? { prefillApplied } : {}) };
     }
 
     case "archwright_status": {
       const spec = await loadSpec(root);
       if (!spec) return { root, initialized: false };
-      const confidence = computeConfidence(spec);
-      const openQuestions = AREA_IDS.reduce(
-        (n, area) => n + spec.areas[area].checklist.filter((i) => i.status === "open").length,
-        0,
-      );
+      const config = await loadConfig(root);
+      const confidence = computeConfidence(spec, config.confidenceThreshold, config.minAnswerLength);
+      const openQuestions = confidence.openItems.length;
       return {
         root,
         initialized: true,
@@ -282,16 +467,61 @@ async function dispatch(name: string, args: Record<string, unknown>): Promise<un
       };
     }
 
+    case "archwright_next": {
+      return { root, ...(await nextStep(root)) };
+    }
+
+    case "archwright_config": {
+      const current = await loadConfig(root);
+      const patch: ArchwrightConfig = {};
+      if (a.confidenceThreshold !== undefined) {
+        if (typeof a.confidenceThreshold !== "number" || !Number.isFinite(a.confidenceThreshold)) {
+          throw new Error("confidenceThreshold must be a number between 50 and 100.");
+        }
+        patch.confidenceThreshold = normalizeThreshold(a.confidenceThreshold);
+      }
+      if (a.minAnswerLength !== undefined) {
+        if (typeof a.minAnswerLength !== "number" || !Number.isFinite(a.minAnswerLength)) {
+          throw new Error("minAnswerLength must be a number between 1 and 50.");
+        }
+        patch.minAnswerLength = normalizeMinAnswerLength(a.minAnswerLength);
+      }
+      if (a.backupRetention !== undefined) {
+        if (typeof a.backupRetention !== "number" || !Number.isFinite(a.backupRetention)) {
+          throw new Error("backupRetention must be a number between 1 and 100.");
+        }
+        patch.backupRetention = normalizeBackupRetention(a.backupRetention);
+      }
+      if (a.docsDir !== undefined) {
+        if (typeof a.docsDir !== "string") throw new Error("docsDir must be a string.");
+        patch.docsDir = normalizeDocsDir(a.docsDir);
+      }
+      if (a.agentsFile !== undefined) {
+        if (typeof a.agentsFile !== "string") throw new Error("agentsFile must be a string.");
+        patch.agentsFile = normalizeAgentsFile(a.agentsFile);
+      }
+      if (a.locale !== undefined) {
+        if (typeof a.locale !== "string" || !SUPPORTED_LOCALES.includes(a.locale)) {
+          throw new Error(`locale must be one of: ${SUPPORTED_LOCALES.join(", ")}.`);
+        }
+        patch.locale = a.locale;
+      }
+
+      if (Object.keys(patch).length === 0) {
+        return { root, config: current, effectiveThreshold: normalizeThreshold(current.confidenceThreshold) };
+      }
+      const next: ArchwrightConfig = { ...current, ...patch };
+      await saveConfig(root, next);
+      return { root, config: next, effectiveThreshold: normalizeThreshold(next.confidenceThreshold) };
+    }
+
     default:
       throw new Error(`Unknown tool: ${name}`);
   }
 }
 
 async function main(): Promise<void> {
-  const server = new Server(
-    { name: "archwright", version: "0.2.0" },
-    { capabilities: { tools: {}, resources: {} } },
-  );
+  const server = new Server({ name: "archwright", version: "0.3.0" }, { capabilities: { tools: {}, resources: {} } });
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
 
@@ -339,7 +569,10 @@ async function main(): Promise<void> {
   await server.connect(transport);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const isEntry = process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isEntry) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

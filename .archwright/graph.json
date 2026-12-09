@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "root": "AGENTS.md",
+  "decisions": "docs/decisions.md",
+  "nodes": {
+    "product": {
+      "path": "docs/product.md",
+      "reads": [],
+      "relevant_when": [
+        "scope",
+        "users",
+        "features",
+        "non-goals",
+        "success"
+      ],
+      "owns_invariants": []
+    },
+    "data": {
+      "path": "docs/data.md",
+      "reads": [
+        "product",
+        "architecture",
+        "security"
+      ],
+      "relevant_when": [
+        "schema",
+        "entities",
+        "pii",
+        "privacy",
+        "retention",
+        "migration"
+      ],
+      "owns_invariants": []
+    },
+    "architecture": {
+      "path": "docs/architecture.md",
+      "reads": [
+        "product"
+      ],
+      "relevant_when": [
+        "api",
+        "endpoint",
+        "service",
+        "component",
+        "stack",
+        "data-model",
+        "integration"
+      ],
+      "owns_invariants": []
+    },
+    "security": {
+      "path": "docs/security.md",
+      "reads": [
+        "product",
+        "architecture"
+      ],
+      "relevant_when": [
+        "auth",
+        "authentication",
+        "authorization",
+        "secret",
+        "pii",
+        "compliance",
+        "threat",
+        "vulnerability"
+      ],
+      "owns_invariants": []
+    },
+    "governance": {
+      "path": "docs/governance.md",
+      "reads": [
+        "architecture"
+      ],
+      "relevant_when": [
+        "review",
+        "branch",
+        "merge",
+        "test",
+        "process",
+        "release"
+      ],
+      "owns_invariants": []
+    },
+    "ops": {
+      "path": "docs/ops.md",
+      "reads": [
+        "governance",
+        "architecture"
+      ],
+      "relevant_when": [
+        "deploy",
+        "ci",
+        "cd",
+        "environment",
+        "infra",
+        "monitoring",
+        "backup"
+      ],
+      "owns_invariants": []
+    }
+  }
+}

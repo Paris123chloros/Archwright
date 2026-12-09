@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { AREA_IDS, AreaId, AreaState, Spec } from "../types.js";
+import { AREA_IDS, ArchwrightConfig, AreaId, AreaState, Spec } from "../types.js";
 import { seedChecklist } from "./questions.js";
 
 export function archwrightDir(root: string): string {
@@ -13,6 +13,10 @@ export function specPath(root: string): string {
 
 export function graphPath(root: string): string {
   return path.join(archwrightDir(root), "graph.json");
+}
+
+export function configPath(root: string): string {
+  return path.join(archwrightDir(root), "config.json");
 }
 
 export function emptySpec(): Spec {
@@ -30,6 +34,7 @@ export function emptySpec(): Spec {
     decisions: [],
     features: [],
     generatedAt: null,
+    generatedHash: null,
   };
 
   seedChecklist(spec);
@@ -42,6 +47,12 @@ export async function loadSpec(root: string): Promise<Spec | null> {
     const spec = JSON.parse(raw) as Spec;
     // `features` was added after the first release; normalize legacy specs.
     if (!Array.isArray(spec.features)) spec.features = [];
+    if (!Array.isArray(spec.decisions)) spec.decisions = [];
+    if (spec.generatedHash === undefined) spec.generatedHash = null;
+    for (const feature of spec.features) {
+      if (!Array.isArray(feature.answers)) feature.answers = [];
+      if (!Array.isArray(feature.decisionIds)) feature.decisionIds = [];
+    }
     return spec;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
@@ -52,4 +63,19 @@ export async function loadSpec(root: string): Promise<Spec | null> {
 export async function saveSpec(root: string, spec: Spec): Promise<void> {
   await fs.mkdir(archwrightDir(root), { recursive: true });
   await fs.writeFile(specPath(root), JSON.stringify(spec, null, 2) + "\n", "utf8");
+}
+
+export async function loadConfig(root: string): Promise<ArchwrightConfig> {
+  try {
+    const raw = await fs.readFile(configPath(root), "utf8");
+    return JSON.parse(raw) as ArchwrightConfig;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw err;
+  }
+}
+
+export async function saveConfig(root: string, config: ArchwrightConfig): Promise<void> {
+  await fs.mkdir(archwrightDir(root), { recursive: true });
+  await fs.writeFile(configPath(root), JSON.stringify(config, null, 2) + "\n", "utf8");
 }

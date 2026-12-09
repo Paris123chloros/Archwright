@@ -50,6 +50,16 @@ export interface Decision {
   area: AreaId;
   what: string;
   why: string;
+  /** Optional feature this decision belongs to. */
+  featureId?: string;
+}
+
+export type FeatureStatus = "proposed" | "designed" | "building" | "shipped";
+
+export interface FeatureAnswer {
+  question: string;
+  answer: string;
+  date?: string;
 }
 
 export interface Feature {
@@ -58,6 +68,9 @@ export interface Feature {
   name: string;
   description: string;
   areas: AreaId[];
+  status?: FeatureStatus;
+  answers: FeatureAnswer[];
+  decisionIds: string[];
 }
 
 export interface Spec {
@@ -71,6 +84,8 @@ export interface Spec {
   decisions: Decision[];
   features: Feature[];
   generatedAt: string | null;
+  /** Hash of the spec content at generation time, used to classify drift. */
+  generatedHash?: string | null;
 }
 
 export interface GraphNode {
@@ -84,6 +99,8 @@ export interface Graph {
   version: 1;
   root: string;
   nodes: Record<AreaId, GraphNode>;
+  /** Path to the decisions log (optional for backwards compatibility). */
+  decisions?: string;
 }
 
 export interface QuestionDef {
@@ -94,10 +111,41 @@ export interface QuestionDef {
   relevantWhen?: string[];
 }
 
+export interface OpenItem {
+  area: AreaId;
+  id: string;
+  q: string;
+  /** Why the item still blocks: never answered, or answered too briefly. */
+  reason?: "open" | "short";
+}
+
 export interface ConfidenceReport {
   perArea: Record<AreaId, number>;
   overall: number;
   threshold: number;
   meetsThreshold: boolean;
   underSpecified: AreaId[];
+  /** Every checklist item still blocking the threshold, so callers can list the exact gaps. */
+  openItems: OpenItem[];
+}
+
+export interface ArchwrightConfig {
+  /** Confidence required before generation is allowed (50-100). Defaults to 95. */
+  confidenceThreshold?: number;
+  /** Minimum characters for an answer to count as resolved (1-50). Defaults to 3. */
+  minAnswerLength?: number;
+  /** How many backup snapshots to keep. Defaults to 10. */
+  backupRetention?: number;
+  /** Directory for generated charter docs. Defaults to "docs". */
+  docsDir?: string;
+  /** Root charter file. Defaults to "AGENTS.md". */
+  agentsFile?: string;
+  /** Preferred locale for questions ("en" by default; "es" is bundled). */
+  locale?: string;
+}
+
+export interface ResetOptions {
+  all?: boolean;
+  area?: AreaId;
+  ids?: string[];
 }

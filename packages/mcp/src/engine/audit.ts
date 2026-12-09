@@ -1,5 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { derivePrefill, Prefill } from "./prefill.js";
 
 export interface AuditReport {
   root: string;
@@ -7,6 +8,7 @@ export interface AuditReport {
   canonicalDocs: string[];
   otherMarkdown: string[];
   stackHints: { files: string[]; languages: string[] };
+  prefill: Prefill;
   notes: string[];
 }
 
@@ -63,7 +65,16 @@ export async function audit(root: string): Promise<AuditReport> {
   const otherMarkdown = markdown.filter((f) => !CANONICAL.has(f));
 
   const stackFiles = files.filter((f) =>
-    ["package.json", "pyproject.toml", "requirements.txt", "go.mod", "Cargo.toml", "pom.xml", "Gemfile", "composer.json"].includes(path.basename(f)),
+    [
+      "package.json",
+      "pyproject.toml",
+      "requirements.txt",
+      "go.mod",
+      "Cargo.toml",
+      "pom.xml",
+      "Gemfile",
+      "composer.json",
+    ].includes(path.basename(f)),
   );
 
   const languages = new Set<string>();
@@ -73,8 +84,12 @@ export async function audit(root: string): Promise<AuditReport> {
   }
 
   const notes: string[] = [];
-  if (otherMarkdown.length > 0) notes.push(`${otherMarkdown.length} non-canonical markdown file(s) found; consider consolidating (docs/archive/).`);
+  if (otherMarkdown.length > 0)
+    notes.push(`${otherMarkdown.length} non-canonical markdown file(s) found; consider consolidating (docs/archive/).`);
   if (canonicalDocs.length === 0) notes.push("No archwright documents found; this looks greenfield or unadopted.");
+
+  const prefill = await derivePrefill(root, files);
+  notes.push(...prefill.notes);
 
   return {
     root,
@@ -82,6 +97,7 @@ export async function audit(root: string): Promise<AuditReport> {
     canonicalDocs,
     otherMarkdown,
     stackHints: { files: stackFiles, languages: [...languages].sort() },
+    prefill,
     notes,
   };
 }

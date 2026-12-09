@@ -53,13 +53,38 @@ export function governanceFor(spec: Spec): GovernanceItem[] {
           : "Require at least one approving review before merge for all changes.",
       rationale: "Peer review catches defects and shares knowledge.",
     },
-    { id: "GOV-CI", category: "process", description: "Block merges on failing build, type-check, and tests.", rationale: "Prevents broken code from reaching main." },
-    { id: "GOV-TEST", category: "process", description: "Every change includes or updates tests for new behavior.", rationale: "Keeps the suite meaningful as the project grows." },
-    { id: "GOV-DOCS", category: "process", description: "Update the relevant archwright node and append a decision when a durable choice changes.", rationale: "Prevents context rot and keeps the agent aligned." },
-    { id: "GOV-DECISIONS", category: "process", description: "Record non-trivial decisions in docs/decisions.md with the reason (why), not just the what.", rationale: "Preserves rationale so future work stays consistent." },
+    {
+      id: "GOV-CI",
+      category: "process",
+      description: "Block merges on failing build, type-check, and tests.",
+      rationale: "Prevents broken code from reaching main.",
+    },
+    {
+      id: "GOV-TEST",
+      category: "process",
+      description: "Every change includes or updates tests for new behavior.",
+      rationale: "Keeps the suite meaningful as the project grows.",
+    },
+    {
+      id: "GOV-DOCS",
+      category: "process",
+      description: "Update the relevant archwright node and append a decision when a durable choice changes.",
+      rationale: "Prevents context rot and keeps the agent aligned.",
+    },
+    {
+      id: "GOV-DECISIONS",
+      category: "process",
+      description: "Record non-trivial decisions in docs/decisions.md with the reason (why), not just the what.",
+      rationale: "Preserves rationale so future work stays consistent.",
+    },
   ];
   if (size !== null && size >= 8) {
-    governance.push({ id: "GOV-RELEASE", category: "deployment", description: "Use staged environments and versioned releases with rollback plans.", rationale: "Larger teams need coordination and safe rollback." });
+    governance.push({
+      id: "GOV-RELEASE",
+      category: "deployment",
+      description: "Use staged environments and versioned releases with rollback plans.",
+      rationale: "Larger teams need coordination and safe rollback.",
+    });
   }
   return governance;
 }
@@ -77,7 +102,11 @@ function stackOrDefault(spec: Spec): ArchLayer[] {
       layers.push({ layer: "Frontend", recommended: s.frontend, rationale: "User-provided frontend stack." });
     } else {
       const rec = spec.project.type === "mobile" ? ["React Native (Expo)"] : ["React + Next.js (TypeScript)"];
-      layers.push({ layer: "Frontend", recommended: rec, rationale: "Mainstream, well-supported choice with strong ecosystem and TypeScript support." });
+      layers.push({
+        layer: "Frontend",
+        recommended: rec,
+        rationale: "Mainstream, well-supported choice with strong ecosystem and TypeScript support.",
+      });
     }
   }
 
@@ -85,19 +114,31 @@ function stackOrDefault(spec: Spec): ArchLayer[] {
     layers.push({ layer: "Backend", recommended: s.backend, rationale: "User-provided backend stack." });
   } else {
     const rec = spec.project.type === "data-ml" ? ["Python + FastAPI"] : ["Node.js + TypeScript (Fastify or NestJS)"];
-    layers.push({ layer: "Backend", recommended: rec, rationale: "Strong typing and mature tooling; a good fit for API-driven applications." });
+    layers.push({
+      layer: "Backend",
+      recommended: rec,
+      rationale: "Strong typing and mature tooling; a good fit for API-driven applications.",
+    });
   }
 
   if (has(s.database)) {
     layers.push({ layer: "Database", recommended: s.database, rationale: "User-provided data store." });
   } else if (spec.project.type !== "library") {
-    layers.push({ layer: "Database", recommended: ["PostgreSQL"], rationale: "Reliable relational store with strong transactional guarantees and JSON support." });
+    layers.push({
+      layer: "Database",
+      recommended: ["PostgreSQL"],
+      rationale: "Reliable relational store with strong transactional guarantees and JSON support.",
+    });
   }
 
   if (has(s.infra)) {
     layers.push({ layer: "Infrastructure", recommended: s.infra, rationale: "User-provided hosting/infrastructure." });
   } else if (spec.project.type !== "library") {
-    layers.push({ layer: "Infrastructure", recommended: ["Managed platform (Fly.io / Render / Vercel) with managed Postgres"], rationale: "Low operational overhead to start; scale later as needed." });
+    layers.push({
+      layer: "Infrastructure",
+      recommended: ["Managed platform (Fly.io / Render / Vercel) with managed Postgres"],
+      rationale: "Low operational overhead to start; scale later as needed.",
+    });
   }
 
   return layers;
@@ -112,7 +153,8 @@ function architectureStyle(spec: Spec): string {
 
 function structureFor(spec: Spec): string[] {
   if (spec.project.type === "library") return ["/src", "/src/index.ts", "/test", "/package.json", "/README.md"];
-  if (spec.project.type === "api") return ["/src", "/src/routes", "/src/services", "/src/db", "/src/middleware", "/test", "/.env.example"];
+  if (spec.project.type === "api")
+    return ["/src", "/src/routes", "/src/services", "/src/db", "/src/middleware", "/test", "/.env.example"];
   return ["/src", "/src/app", "/src/components", "/src/lib", "/src/api", "/src/db", "/test", "/.env.example"];
 }
 

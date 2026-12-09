@@ -12,7 +12,7 @@ function answerAll(spec: ReturnType<typeof emptySpec>): void {
   for (const area of areas) {
     for (const item of spec.areas[area].checklist) {
       item.status = "answered";
-      item.answer = "x";
+      item.answer = "answer";
     }
   }
 }

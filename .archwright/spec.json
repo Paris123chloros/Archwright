@@ -1,0 +1,248 @@
+{
+  "version": 1,
+  "project": {
+    "name": "Archwright",
+    "type": "other",
+    "description": "An MCP server and CLI that turns an idea into an architecture, security, and governance charter an AI agent can follow.",
+    "users": [
+      "Developers using AI coding agents",
+      "Open-source maintainers"
+    ],
+    "scale": "Local, single-user usage; thousands of installs",
+    "nonGoals": [
+      "No bundled LLM or API keys",
+      "No hosted service",
+      "No telemetry"
+    ]
+  },
+  "stack": {
+    "frontend": [],
+    "backend": [
+      "TypeScript",
+      "Node.js >= 18",
+      "@modelcontextprotocol/sdk"
+    ],
+    "database": [],
+    "infra": [
+      "GitHub Actions",
+      "npm"
+    ]
+  },
+  "compliance": [
+    "OWASP-Top10",
+    "MIT"
+  ],
+  "team": {
+    "size": 2,
+    "reviewModel": "one reviewer"
+  },
+  "invariants": [
+    {
+      "id": "INV-1",
+      "text": "Never ship a bundled LLM or require an API key.",
+      "owner": "product"
+    },
+    {
+      "id": "INV-2",
+      "text": "Generation never overwrites an existing charter file without a backup.",
+      "owner": "architecture"
+    },
+    {
+      "id": "INV-3",
+      "text": "Confidence is computed deterministically from checklist coverage.",
+      "owner": "product"
+    }
+  ],
+  "areas": {
+    "product": {
+      "confidence": 100,
+      "checklist": [
+        {
+          "id": "product-scope",
+          "q": "In one or two sentences, what problem does this project solve and for whom?",
+          "status": "answered",
+          "answer": "Archwright turns an idea into an architecture, security, and governance charter that AI coding agents can follow deterministically."
+        },
+        {
+          "id": "product-users",
+          "q": "Who are the primary users? List the main personas or user types.",
+          "status": "answered",
+          "answer": "Developers and maintainers using AI coding agents; small open-source teams."
+        },
+        {
+          "id": "product-features",
+          "q": "What are the must-have features for a first usable version?",
+          "status": "answered",
+          "answer": "Deterministic intake and confidence; charter generation with preview and backups; feature intake; drift detection and sync; a CLI for setup, status, doctor, export, and monorepo discovery."
+        },
+        {
+          "id": "product-nongoals",
+          "q": "What is explicitly out of scope for v1 (non-goals)?",
+          "status": "answered",
+          "answer": "No bundled LLM or API keys; no hosted service; no telemetry."
+        },
+        {
+          "id": "product-scale",
+          "q": "What usage scale do you expect at launch (users, requests, data volume)?",
+          "status": "answered",
+          "answer": "Local, single-user usage; thousands of installs."
+        }
+      ]
+    },
+    "data": {
+      "confidence": 100,
+      "checklist": [
+        {
+          "id": "data-entities",
+          "q": "What are the core entities or records your system stores?",
+          "status": "answered",
+          "answer": "A JSON spec, a context graph, generated markdown docs, config, and backup snapshots."
+        },
+        {
+          "id": "data-pii",
+          "q": "Will you store personal or sensitive data (PII, payment, health)? Which kinds?",
+          "status": "answered",
+          "answer": "No personal data is processed beyond the project metadata the user chooses to record."
+        },
+        {
+          "id": "data-retention",
+          "q": "Are there retention, deletion, or export requirements for this data?",
+          "status": "answered",
+          "answer": "Spec, docs, and backups stay in the repository; backups are pruned by backupRetention."
+        },
+        {
+          "id": "data-integrity",
+          "q": "Where does data live and what consistency guarantees do you need?",
+          "status": "answered",
+          "answer": "Files are written per file with the spec as the source of truth; a content hash tracks generation."
+        }
+      ]
+    },
+    "architecture": {
+      "confidence": 100,
+      "checklist": [
+        {
+          "id": "arch-type",
+          "q": "Is this primarily a web app, API/backend, mobile app, library, or data/ML product?",
+          "status": "answered",
+          "answer": "An MCP server plus a CLI, distributed as Node.js packages."
+        },
+        {
+          "id": "arch-stack",
+          "q": "Do you have a preferred tech stack (frontend, backend, database, hosting)? If not, say 'recommend one'.",
+          "status": "answered",
+          "answer": "TypeScript, Node.js >= 18, @modelcontextprotocol/sdk, Prettier, Vitest."
+        },
+        {
+          "id": "arch-scale",
+          "q": "Any hard performance, availability, or scaling requirements?",
+          "status": "answered",
+          "answer": "Local, low-resource usage; generation is bounded by the file count."
+        },
+        {
+          "id": "arch-team",
+          "q": "How many developers will work on this, and what is the starting budget or time constraint?",
+          "status": "answered",
+          "answer": "Small open-source team with one approving review and CI gates."
+        },
+        {
+          "id": "arch-integrations",
+          "q": "What external services or integrations are required (payments, auth, email, storage, AI)?",
+          "status": "answered",
+          "answer": "MCP hosts (Claude Code, Codex, Cursor, Gemini, Zed); no network calls at runtime."
+        }
+      ]
+    },
+    "security": {
+      "confidence": 100,
+      "checklist": [
+        {
+          "id": "sec-auth",
+          "q": "How will users authenticate and what roles/permissions exist?",
+          "status": "answered",
+          "answer": "No server authentication; the MCP host controls access and the CLI runs locally."
+        },
+        {
+          "id": "sec-compliance",
+          "q": "Which compliance regimes apply (PCI-DSS, HIPAA, GDPR, SOC 2, ISO 27001, none)?",
+          "status": "answered",
+          "answer": "Dependency hygiene and license compliance; no regulated personal data."
+        },
+        {
+          "id": "sec-threats",
+          "q": "What are the biggest security risks or assets to protect?",
+          "status": "answered",
+          "answer": "Path traversal and unintended file writes; protect project files and backups."
+        },
+        {
+          "id": "sec-secrets",
+          "q": "How should secrets and API keys be managed?",
+          "status": "answered",
+          "answer": "No secrets are stored; agents supply their own credentials."
+        },
+        {
+          "id": "sec-monitoring",
+          "q": "What logging, auditing, or monitoring is required?",
+          "status": "answered",
+          "answer": "Validation output and CI logs; no runtime telemetry."
+        }
+      ]
+    },
+    "governance": {
+      "confidence": 100,
+      "checklist": [
+        {
+          "id": "gov-review",
+          "q": "What code-review policy do you want (e.g., 1-2 reviewers, required checks)?",
+          "status": "answered",
+          "answer": "Require one approving review; CI must pass before merge."
+        },
+        {
+          "id": "gov-branching",
+          "q": "Preferred branching and release model (trunk-based, git flow, feature flags)?",
+          "status": "answered",
+          "answer": "Trunk-based development with short-lived branches."
+        },
+        {
+          "id": "gov-testing",
+          "q": "What testing bar must changes meet before merge?",
+          "status": "answered",
+          "answer": "Build, type-check, unit/integration tests, smoke, and demo must pass in CI."
+        },
+        {
+          "id": "gov-docs",
+          "q": "What documentation must stay current as the project evolves?",
+          "status": "answered",
+          "answer": "README, CHANGELOG, SECURITY, playbooks, and the generated charter stay current."
+        }
+      ]
+    },
+    "ops": {
+      "confidence": 100,
+      "checklist": [
+        {
+          "id": "ops-env",
+          "q": "Which environments do you need (local, staging, production)?",
+          "status": "answered",
+          "answer": "Local development, GitHub Actions CI, and npm publishing."
+        },
+        {
+          "id": "ops-cicd",
+          "q": "How should code get deployed (platform, CI/CD tooling)?",
+          "status": "answered",
+          "answer": "GitHub Actions on Node 18, 20, and 22."
+        },
+        {
+          "id": "ops-backup",
+          "q": "What backup and disaster-recovery expectations do you have?",
+          "status": "answered",
+          "answer": "Generated docs are backed up under .archwright/backups with retention pruning."
+        }
+      ]
+    }
+  },
+  "decisions": [],
+  "features": [],
+  "generatedAt": "2026-12-09T17:54:30.020Z",
+  "generatedHash": "fe8823b90c7f11796737944f08ba45898ca9d83a930e809b3b1fca5aa22065bd"
+}

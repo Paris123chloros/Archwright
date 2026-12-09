@@ -1,4 +1,4 @@
-import { AREA_IDS, AreaId, Decision, Feature, Graph, Invariant, Spec } from "../types.js";
+import { AREA_IDS, AreaId, Decision, Feature, FeatureAnswer, FeatureStatus, Graph, Invariant, Spec } from "../types.js";
 import { expandDependencies, matchAreas } from "./context.js";
 import { GovernanceItem, SecurityControlItem, governanceFor, securityControlsFor } from "./propose.js";
 
@@ -6,6 +6,8 @@ export interface FeatureInput {
   description: string;
   name?: string;
   areas?: AreaId[];
+  status?: FeatureStatus;
+  answers?: FeatureAnswer[];
 }
 
 export interface FeatureQuestion {
@@ -39,13 +41,19 @@ export interface RecordedFeature {
  */
 export const FEATURE_QUESTIONS: FeatureQuestion[] = [
   { area: "product", question: "Which user problem does this feature solve, and how will you know it worked?" },
-  { area: "product", question: "Which existing users or flows does it change, and does it touch any recorded non-goal?" },
+  {
+    area: "product",
+    question: "Which existing users or flows does it change, and does it touch any recorded non-goal?",
+  },
 
   { area: "data", question: "What new entities, fields, or relationships does it add?" },
   { area: "data", question: "Does it collect new personal or sensitive data, and what is its retention?" },
 
   { area: "architecture", question: "What new endpoints, components, or integrations does it introduce?" },
-  { area: "architecture", question: "Does it fit the current module boundaries, or does it need an architectural change?" },
+  {
+    area: "architecture",
+    question: "Does it fit the current module boundaries, or does it need an architectural change?",
+  },
 
   { area: "security", question: "Does it add a new authentication/authorization surface or new inputs to validate?" },
   { area: "security", question: "Which existing security controls does it touch, and are new controls required?" },
@@ -141,6 +149,8 @@ export function recordFeature(spec: Spec, input: FeatureInput, areas: AreaId[]):
   if (existing) {
     existing.description = description;
     existing.areas = areas;
+    if (input.status) existing.status = input.status;
+    if (input.answers) existing.answers = mergeAnswers(existing.answers ?? [], input.answers);
     return { feature: existing, created: false };
   }
 
@@ -150,9 +160,53 @@ export function recordFeature(spec: Spec, input: FeatureInput, areas: AreaId[]):
     name,
     description,
     areas,
+    status: input.status ?? "proposed",
+    answers: mergeAnswers([], input.answers ?? []),
+    decisionIds: [],
   };
   spec.features.push(feature);
   return { feature, created: true };
+}
+
+/** Find a feature by id (F1) or case-insensitive name. */
+export function findFeature(spec: Spec, ref: string): Feature | undefined {
+  const needle = ref.trim().toLowerCase();
+  return (spec.features ?? []).find((f) => f.id.toLowerCase() === needle || f.name.toLowerCase() === needle);
+}
+
+function mergeAnswers(existing: FeatureAnswer[], incoming: FeatureAnswer[]): FeatureAnswer[] {
+  const result = [...existing];
+  const now = new Date().toISOString().slice(0, 10);
+  for (const answer of incoming) {
+    const question = (answer.question ?? "").trim();
+    const text = (answer.answer ?? "").trim();
+    if (!question || !text) continue;
+    const idx = result.findIndex((a) => a.question.toLowerCase() === question.toLowerCase());
+    const entry: FeatureAnswer = { question, answer: text, date: answer.date ?? now };
+    if (idx >= 0) result[idx] = entry;
+    else result.push(entry);
+  }
+  return result;
+}
+
+/** Attach answers to an existing feature, replacing answers to the same question. */
+export function recordFeatureAnswers(
+  spec: Spec,
+  ref: string,
+  answers: FeatureAnswer[],
+): { feature: Feature; added: number } {
+  const feature = findFeature(spec, ref);
+  if (!feature) throw new Error(`No feature matching "${ref}". Record it with archwright_feature first.`);
+  const before = feature.answers.length;
+  feature.answers = mergeAnswers(feature.answers, answers);
+  return { feature, added: feature.answers.length - before };
+}
+
+export function setFeatureStatus(spec: Spec, ref: string, status: FeatureStatus): Feature {
+  const feature = findFeature(spec, ref);
+  if (!feature) throw new Error(`No feature matching "${ref}". Record it with archwright_feature first.`);
+  feature.status = status;
+  return feature;
 }
 
 function deriveFeatureName(name: string | undefined, description: string): string {
