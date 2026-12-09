@@ -28,6 +28,7 @@ export function emptySpec(): Spec {
     invariants: [],
     areas,
     decisions: [],
+    features: [],
     generatedAt: null,
   };
 
@@ -38,7 +39,10 @@ export function emptySpec(): Spec {
 export async function loadSpec(root: string): Promise<Spec | null> {
   try {
     const raw = await fs.readFile(specPath(root), "utf8");
-    return JSON.parse(raw) as Spec;
+    const spec = JSON.parse(raw) as Spec;
+    // `features` was added after the first release; normalize legacy specs.
+    if (!Array.isArray(spec.features)) spec.features = [];
+    return spec;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw err;

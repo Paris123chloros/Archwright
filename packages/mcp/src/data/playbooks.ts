@@ -12,6 +12,8 @@ Follow these steps in order. Use the archwright tools; do not hand-write the arc
 8. GENERATE: Call archwright_generate (force=true and ack=true only if the user knowingly accepted < 95% confidence).
 9. VALIDATE: Call archwright_validate and fix any reported errors.
 
+After the charter exists, use the feature playbook (archwright_feature) whenever the user adds a feature.
+
 Never claim a step succeeded without the matching tool result.`;
 
 export const ADOPT_PLAYBOOK = `Archwright — existing project adoption playbook
@@ -22,4 +24,19 @@ export const ADOPT_PLAYBOOK = `Archwright — existing project adoption playbook
 4. GAP-FILL: Call archwright_questions to cover areas missing a node, until archwright_confidence is >= 95% (same opt-out rule as greenfield).
 5. PROPOSE + REFINE + CONFIRM + GENERATE + VALIDATE: same as the greenfield flow.
 
+After the charter exists, use the feature playbook (archwright_feature) whenever the user adds a feature.
+
 Never delete project files. Only move sprawl into docs/archive/ on explicit confirmation.`;
+
+export const FEATURE_PLAYBOOK = `Archwright — feature intake playbook
+
+Use this after the charter exists, whenever the user wants to add or change a feature.
+
+1. CAPTURE: Listen to the user describe the feature in plain language. Do not guess; ask for the missing scope.
+2. INTAKE: Call archwright_feature with the description (optional name and areas). It records the feature and returns the affected areas, guardrails, questions, and doc updates.
+3. RESOLVE: Ask the returned questions conversationally. If the answers change the scope, call archwright_feature again with the same name to refresh it.
+4. UPDATE: Read the returned docUpdates paths and edit only those nodes. Keep changes consistent with the existing decisions and invariants.
+5. DECIDE: Once the user agrees, call archwright_apply_decisions to record the durable choice (what and why).
+6. VALIDATE: If you regenerated the charter, call archwright_validate and fix any reported errors.
+
+Never invent a feature's scope, and never skip the security or data guardrails when the feature touches them.`;

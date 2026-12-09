@@ -29,6 +29,7 @@ Vibe-coding projects rot: the agent creates a pile of markdown files, gets lost,
    - `AGENTS.md` (the router + invariants + working agreement)
    - `docs/product.md`, `docs/architecture.md`, `docs/security.md`, `docs/governance.md`, `docs/data.md`, `docs/ops.md`, `docs/decisions.md`
    - `.archwright/spec.json` and `.archwright/graph.json`
+6. Whenever you add a feature later, say **"run archwright feature"**. The agent calls `archwright_feature` to route the feature across the existing charter, surface its guardrails, and record it.
 
 ## Setup
 
@@ -109,9 +110,24 @@ If your agent launches MCP servers from somewhere unexpected, either set `ARCHWR
 | `archwright_apply_decisions` | Append approved decisions with rationale |
 | `archwright_generate` | Write docs + graph (refuses below 95% unless force+ack) |
 | `archwright_context` | Minimal read set for a task (context router) |
+| `archwright_feature` | Intake a new feature: route to affected areas, surface guardrails + questions, record it |
 | `archwright_validate` | Graph integrity: reachability, orphans, front-matter, node cap |
 | `archwright_audit` | Scan existing project; consolidate md sprawl to `docs/archive/` |
 | `archwright_status` | Current spec summary + confidence + open questions |
+
+## Adding features after generation
+
+Once a charter exists, use `archwright_feature` to add a feature without losing the architecture, security, or governance context:
+
+1. Describe the feature in plain language (or say **"run archwright feature"**).
+2. Archwright routes it to the affected charter areas — product and architecture by default, plus data, security, governance, and ops when the description or explicit `areas` touch them — and returns:
+   - the nodes to update,
+   - relevant invariants, security controls, and governance rules,
+   - related past decisions, and
+   - feature questions to resolve before building.
+3. Answer the questions, update only the affected docs, and record the durable decision with `archwright_apply_decisions`.
+
+The feature is stored in `.archwright/spec.json` under `features` and rendered into `docs/product.md` on the next `archwright_generate`. Re-recording with the same name updates it in place. The same flow is available as the `archwright://playbook/feature` resource.
 
 ## Confidence model
 
@@ -122,7 +138,7 @@ Each area (product, data, architecture, security, governance, ops) has a checkli
 ```
 AGENTS.md
 docs/{product,architecture,security,governance,data,ops,decisions}.md
-.archwright/spec.json
+.archwright/spec.json   # includes recorded features
 .archwright/graph.json
 docs/archive/        # old md files moved here during adoption
 ```

@@ -20,6 +20,8 @@ args = ["-y", "archwright-mcp"]
 
 Then ask your agent: **"run archwright init"**.
 
+Once a charter exists, say **"run archwright feature"** to add a feature. The server routes it across the existing charter, returns the affected nodes plus relevant invariants, security controls, governance rules, and questions, and records it in the spec.
+
 See the main repository for full documentation and configs for Cursor, Gemini CLI, and Zed.
 
 ## Project root

@@ -31,6 +31,14 @@ console.log("STATUS_OK:", statusText.includes("initialized"));
 const conf = await client.callTool({ name: "archwright_confidence", arguments: {} });
 console.log("CONFIDENCE:", (conf.content?.[0]?.text ?? "").slice(0, 120));
 
+const feature = await client.callTool({
+  name: "archwright_feature",
+  arguments: { description: "Add user authentication and store profile entities containing pii", name: "Login" },
+});
+const featureData = JSON.parse(feature.content?.[0]?.text ?? "{}");
+const featureOk = !feature.isError && (featureData.feature?.areas ?? []).includes("security");
+console.log("FEATURE_OK:", featureOk);
+
 await client.close();
 await rm(dir, { recursive: true, force: true });
 console.log("SMOKE_OK");

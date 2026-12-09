@@ -16,9 +16,10 @@ import { propose } from "./engine/propose.js";
 import { generate } from "./engine/generate.js";
 import { validate } from "./engine/validate.js";
 import { readSetForTask } from "./engine/context.js";
+import { analyzeFeature, recordFeature } from "./engine/feature.js";
 import { audit, consolidate } from "./engine/audit.js";
 import { buildGraph } from "./templates/docs.js";
-import { ADOPT_PLAYBOOK, INIT_PLAYBOOK } from "./data/playbooks.js";
+import { ADOPT_PLAYBOOK, FEATURE_PLAYBOOK, INIT_PLAYBOOK } from "./data/playbooks.js";
 import { resolveRoot } from "./engine/root.js";
 
 const ROOT_PROP = {
@@ -83,6 +84,21 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { task: { type: "string" }, root: ROOT_PROP }, required: ["task"] },
   },
   {
+    name: "archwright_feature",
+    description: "Intake a new feature onto an existing charter: route it to affected areas, return guardrails (invariants, controls, governance, related decisions), surface feature questions and doc updates, and record it in the spec.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        description: { type: "string", description: "Plain-language explanation of the new feature." },
+        name: { type: "string", description: "Optional short feature name; reusing a name updates the feature instead of duplicating it." },
+        areas: { type: "array", items: { type: "string", enum: AREA_IDS }, description: "Optional explicit areas the feature touches." },
+        record: { type: "boolean", description: "Record the feature in the spec (default true). Set false for analysis only." },
+        root: ROOT_PROP,
+      },
+      required: ["description"],
+    },
+  },
+  {
     name: "archwright_validate",
     description: "Validate the generated graph and docs (reachability, orphans, front-matter, node cap).",
     inputSchema: { type: "object", properties: { root: ROOT_PROP } },
@@ -102,6 +118,7 @@ const TOOLS = [
 const RESOURCES = [
   { uri: "archwright://playbook/init", name: "Greenfield intake playbook", mimeType: "text/markdown" },
   { uri: "archwright://playbook/adopt", name: "Existing-project playbook", mimeType: "text/markdown" },
+  { uri: "archwright://playbook/feature", name: "Feature intake playbook", mimeType: "text/markdown" },
   { uri: "archwright://spec", name: "Current spec", mimeType: "application/json" },
   { uri: "archwright://graph", name: "Context graph", mimeType: "application/json" },
 ];
@@ -209,6 +226,29 @@ async function dispatch(name: string, args: Record<string, unknown>): Promise<un
       return { root, ...readSetForTask(graph, task) };
     }
 
+    case "archwright_feature": {
+      const spec = await requireSpec(root);
+      const description = typeof a.description === "string" ? a.description.trim() : "";
+      if (!description) throw new Error("archwright_feature requires a non-empty description.");
+      let graph;
+      try {
+        graph = JSON.parse(await fs.readFile(graphPath(root), "utf8"));
+      } catch {
+        graph = buildGraph();
+      }
+      const explicitAreas = Array.isArray(a.areas)
+        ? (a.areas as unknown[]).filter((x): x is AreaId => typeof x === "string" && (AREA_IDS as string[]).includes(x))
+        : [];
+      const name = typeof a.name === "string" ? a.name : undefined;
+      const analysis = analyzeFeature(spec, graph, { description, name, areas: explicitAreas });
+      let recorded = null;
+      if (a.record !== false) {
+        recorded = recordFeature(spec, { description, name }, analysis.feature.areas);
+        await saveSpec(root, spec);
+      }
+      return { root, recorded, ...analysis };
+    }
+
     case "archwright_validate": {
       return { root, ...(await validate(root)) };
     }
@@ -237,6 +277,7 @@ async function dispatch(name: string, args: Record<string, unknown>): Promise<un
         confidence,
         openQuestions,
         decisions: spec.decisions.length,
+        features: (spec.features ?? []).length,
         generatedAt: spec.generatedAt,
       };
     }
@@ -276,6 +317,8 @@ async function main(): Promise<void> {
       text = INIT_PLAYBOOK;
     } else if (uri === "archwright://playbook/adopt") {
       text = ADOPT_PLAYBOOK;
+    } else if (uri === "archwright://playbook/feature") {
+      text = FEATURE_PLAYBOOK;
     } else if (uri === "archwright://spec") {
       const spec = await loadSpec(root);
       text = JSON.stringify(spec ?? {}, null, 2);

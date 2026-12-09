@@ -6,21 +6,25 @@ export interface ContextResult {
   invariantsHint: string;
 }
 
-export function readSetForTask(graph: Graph, task: string): ContextResult {
-  const lower = task.toLowerCase();
+export function matchAreas(graph: Graph, text: string): Map<AreaId, string> {
+  const lower = text.toLowerCase();
   const tokens = new Set(lower.split(/[^a-z0-9]+/).filter(Boolean));
-  const matched = new Set<AreaId>();
-  const reason: Record<string, string> = {};
+  const matched = new Map<AreaId, string>();
 
   for (const area of Object.keys(graph.nodes) as AreaId[]) {
     const node = graph.nodes[area];
     const hit = node.relevant_when.find((k) => tokens.has(k.toLowerCase()) || lower.includes(k.toLowerCase()));
-    if (hit) {
-      matched.add(area);
-      reason[area] = `matched "${hit}"`;
-    }
+    if (hit) matched.set(area, `matched "${hit}"`);
   }
 
+  return matched;
+}
+
+export function expandDependencies(
+  graph: Graph,
+  matched: Set<AreaId>,
+  reason: Record<string, string> = {},
+): void {
   const queue = [...matched];
   while (queue.length > 0) {
     const id = queue.pop() as AreaId;
@@ -32,6 +36,18 @@ export function readSetForTask(graph: Graph, task: string): ContextResult {
       }
     }
   }
+}
+
+export function readSetForTask(graph: Graph, task: string): ContextResult {
+  const reason: Record<string, string> = {};
+  const matched = new Set<AreaId>();
+
+  for (const [area, why] of matchAreas(graph, task)) {
+    matched.add(area);
+    reason[area] = why;
+  }
+
+  expandDependencies(graph, matched, reason);
 
   if (matched.size === 0) {
     matched.add("product");

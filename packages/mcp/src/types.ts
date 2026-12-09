@@ -52,6 +52,14 @@ export interface Decision {
   why: string;
 }
 
+export interface Feature {
+  id: string;
+  date: string;
+  name: string;
+  description: string;
+  areas: AreaId[];
+}
+
 export interface Spec {
   version: 1;
   project: ProjectInfo;
@@ -61,6 +69,7 @@ export interface Spec {
   invariants: Invariant[];
   areas: Record<AreaId, AreaState>;
   decisions: Decision[];
+  features: Feature[];
   generatedAt: string | null;
 }
 

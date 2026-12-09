@@ -14,13 +14,54 @@ export interface GovernanceItem {
   rationale: string;
 }
 
+export interface SecurityControlItem {
+  id: string;
+  title: string;
+  priority: Priority;
+  source: string;
+  description: string;
+}
+
 export interface Proposal {
   summary: string;
   architecture: { style: string; layers: ArchLayer[]; structure: string[] };
-  security: { id: string; title: string; priority: Priority; source: string; description: string }[];
+  security: SecurityControlItem[];
   governance: GovernanceItem[];
   data: string[];
   ops: string[];
+}
+
+export function securityControlsFor(spec: Spec): SecurityControlItem[] {
+  return applicableControls(spec).map((c) => ({
+    id: c.id,
+    title: c.title,
+    priority: c.priority,
+    source: c.source,
+    description: c.description,
+  }));
+}
+
+export function governanceFor(spec: Spec): GovernanceItem[] {
+  const size = spec.team.size;
+  const governance: GovernanceItem[] = [
+    {
+      id: "GOV-PR",
+      category: "review",
+      description:
+        size !== null && size <= 3
+          ? "Require at least one approving review before merge; a solo maintainer may self-merge with a recorded rationale."
+          : "Require at least one approving review before merge for all changes.",
+      rationale: "Peer review catches defects and shares knowledge.",
+    },
+    { id: "GOV-CI", category: "process", description: "Block merges on failing build, type-check, and tests.", rationale: "Prevents broken code from reaching main." },
+    { id: "GOV-TEST", category: "process", description: "Every change includes or updates tests for new behavior.", rationale: "Keeps the suite meaningful as the project grows." },
+    { id: "GOV-DOCS", category: "process", description: "Update the relevant archwright node and append a decision when a durable choice changes.", rationale: "Prevents context rot and keeps the agent aligned." },
+    { id: "GOV-DECISIONS", category: "process", description: "Record non-trivial decisions in docs/decisions.md with the reason (why), not just the what.", rationale: "Preserves rationale so future work stays consistent." },
+  ];
+  if (size !== null && size >= 8) {
+    governance.push({ id: "GOV-RELEASE", category: "deployment", description: "Use staged environments and versioned releases with rollback plans.", rationale: "Larger teams need coordination and safe rollback." });
+  }
+  return governance;
 }
 
 function has(arr: string[]): boolean {
@@ -76,33 +117,8 @@ function structureFor(spec: Spec): string[] {
 }
 
 export function propose(spec: Spec): Proposal {
-  const controls = applicableControls(spec).map((c) => ({
-    id: c.id,
-    title: c.title,
-    priority: c.priority,
-    source: c.source,
-    description: c.description,
-  }));
-
-  const size = spec.team.size;
-  const governance: GovernanceItem[] = [
-    {
-      id: "GOV-PR",
-      category: "review",
-      description:
-        size !== null && size <= 3
-          ? "Require at least one approving review before merge; a solo maintainer may self-merge with a recorded rationale."
-          : "Require at least one approving review before merge for all changes.",
-      rationale: "Peer review catches defects and shares knowledge.",
-    },
-    { id: "GOV-CI", category: "process", description: "Block merges on failing build, type-check, and tests.", rationale: "Prevents broken code from reaching main." },
-    { id: "GOV-TEST", category: "process", description: "Every change includes or updates tests for new behavior.", rationale: "Keeps the suite meaningful as the project grows." },
-    { id: "GOV-DOCS", category: "process", description: "Update the relevant archwright node and append a decision when a durable choice changes.", rationale: "Prevents context rot and keeps the agent aligned." },
-    { id: "GOV-DECISIONS", category: "process", description: "Record non-trivial decisions in docs/decisions.md with the reason (why), not just the what.", rationale: "Preserves rationale so future work stays consistent." },
-  ];
-  if (size !== null && size >= 8) {
-    governance.push({ id: "GOV-RELEASE", category: "deployment", description: "Use staged environments and versioned releases with rollback plans.", rationale: "Larger teams need coordination and safe rollback." });
-  }
+  const controls = securityControlsFor(spec);
+  const governance = governanceFor(spec);
 
   const data: string[] = [
     "Define the core entities and their relationships up front.",

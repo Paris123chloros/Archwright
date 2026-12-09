@@ -58,6 +58,13 @@ export function renderDoc(area: AreaId, spec: Spec, proposal: Proposal, graph: G
     body += bullets("Scope", [spec.project.description || "TBD"]);
     body += bullets("Users", spec.project.users);
     body += bullets("Non-goals", spec.project.nonGoals);
+    const features = spec.features ?? [];
+    if (features.length > 0) {
+      body += bullets(
+        "Features",
+        features.map((f) => `${f.id} — ${f.name} (${f.areas.join(", ")}): ${f.description}`),
+      );
+    }
   } else if (area === "architecture") {
     body += `## Style\n\n${proposal.architecture.style}\n\n`;
     body += "## Layers\n\n";
@@ -134,6 +141,7 @@ export function renderAgents(spec: Spec, graph: Graph): string {
   lines.push("- Change to how the system is built: update docs/architecture.md.");
   lines.push("- Change to data handling or privacy: update docs/data.md and docs/security.md.");
   lines.push("- Change to process/CI/reviews/releases: update docs/governance.md and docs/ops.md.");
+  lines.push("- New feature: run archwright_feature, answer the returned questions, and update only the affected nodes.");
   lines.push("- Every durable decision: append to docs/decisions.md.");
   lines.push("");
   lines.push("---");
