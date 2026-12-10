@@ -6,6 +6,8 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
   CallToolRequestSchema,
+  GetPromptRequestSchema,
+  ListPromptsRequestSchema,
   ListResourcesRequestSchema,
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
@@ -37,7 +39,7 @@ import { nextStep } from "./engine/next.js";
 import { buildGraph } from "./templates/docs.js";
 import { ADOPT_PLAYBOOK, FEATURE_PLAYBOOK, INIT_PLAYBOOK } from "./data/playbooks.js";
 import { SUPPORTED_LOCALES } from "./data/locales.js";
-import { resolveRoot } from "./engine/root.js";
+import { resolveRoot, setMcpRoot } from "./engine/root.js";
 import { normalizeAgentsFile, normalizeBackupRetention, normalizeDocsDir } from "./engine/paths.js";
 
 const ROOT_PROP = {
@@ -296,6 +298,20 @@ export const RESOURCES = [
   { uri: "archwright://graph", name: "Context graph", mimeType: "application/json" },
 ];
 
+export const PROMPTS = [
+  { name: "init", description: "Greenfield intake playbook." },
+  { name: "adopt", description: "Existing-project adoption playbook." },
+  { name: "feature", description: "Feature intake playbook." },
+];
+
+/** Resolve a prompt name to its playbook text, or null when unknown. */
+export function promptText(name: string): string | null {
+  if (name === "init") return INIT_PLAYBOOK;
+  if (name === "adopt") return ADOPT_PLAYBOOK;
+  if (name === "feature") return FEATURE_PLAYBOOK;
+  return null;
+}
+
 async function requireSpec(root: string): Promise<Spec> {
   const spec = await loadSpec(root);
   if (!spec) throw new Error(`No Archwright spec found at ${root}. Run archwright_init first.`);
@@ -539,8 +555,36 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
   }
 }
 
+/**
+ * Adopt the client's workspace root (MCP `roots/list`) as the project root.
+ * Only file:// URIs are supported; explicit `root` args and ARCHWRIGHT_ROOT still win.
+ */
+async function registerClientRoots(server: Server): Promise<void> {
+  if (!server.getClientCapabilities()?.roots) return;
+  try {
+    const { roots } = await server.listRoots();
+    for (const root of roots) {
+      if (!root.uri.startsWith("file:")) continue;
+      try {
+        setMcpRoot(fileURLToPath(root.uri));
+        return;
+      } catch {
+        // Ignore malformed file URIs and keep looking.
+      }
+    }
+  } catch {
+    // Client declined or does not implement roots/list; fall back to env/cwd.
+  }
+}
+
 async function main(): Promise<void> {
-  const server = new Server({ name: "archwright", version: "0.3.0" }, { capabilities: { tools: {}, resources: {} } });
+  const server = new Server(
+    { name: "archwright", version: "0.3.0" },
+    { capabilities: { tools: {}, resources: {}, prompts: {} } },
+  );
+  server.oninitialized = () => {
+    void registerClientRoots(server);
+  };
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
 
@@ -554,6 +598,17 @@ async function main(): Promise<void> {
       const message = err instanceof Error ? err.message : String(err);
       return { isError: true, content: [{ type: "text", text: message }] };
     }
+  });
+
+  server.setRequestHandler(ListPromptsRequestSchema, async () => ({ prompts: PROMPTS }));
+
+  server.setRequestHandler(GetPromptRequestSchema, async (request) => {
+    const text = promptText(request.params.name);
+    if (!text) throw new Error(`Unknown prompt: ${request.params.name}`);
+    return {
+      description: `${request.params.name} playbook`,
+      messages: [{ role: "user" as const, content: { type: "text" as const, text } }],
+    };
   });
 
   server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: RESOURCES }));

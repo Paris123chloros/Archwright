@@ -19,6 +19,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Ignore-aware repository walk (`engine/scan.ts`) honoring `.gitignore`/`.dockerignore`, always-skip
   generated dirs, and a file cap with `truncated` reporting.
 - `archwright_audit` reports `protectedMarkdown` and `truncated`.
+- MCP `prompts` capability exposing the `init`, `adopt`, and `feature` playbooks.
 
 ### Changed
 
@@ -31,6 +32,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `archwright_generate` never writes a managed doc for an area marked `external`.
 - `archwright_audit` consolidation is report-only by default; `apply=true` moves files, and
   README/community docs are never moved.
+- Root resolution prefers the MCP client's advertised workspace root (`roots/list`); explicit
+  `root` and `ARCHWRIGHT_ROOT` still take precedence.
 
 ## [0.3.0] - 2026-12-09
 

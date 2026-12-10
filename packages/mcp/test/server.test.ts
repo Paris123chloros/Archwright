@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { dispatch, TOOLS } from "../src/server.js";
+import { dispatch, PROMPTS, promptText, TOOLS } from "../src/server.js";
 
 async function tempRoot(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), "archwright-server-"));
@@ -26,6 +26,14 @@ describe("server tool surface", () => {
     const root = await tempRoot();
     await expect(dispatch("archwright_nope", { root })).rejects.toThrow(/Unknown tool/);
     await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it("exposes the playbook prompts", () => {
+    expect(PROMPTS.map((prompt) => prompt.name)).toEqual(["init", "adopt", "feature"]);
+    expect(promptText("init")).toContain("greenfield intake playbook");
+    expect(promptText("adopt")).toContain("adoption playbook");
+    expect(promptText("feature")).toContain("feature intake playbook");
+    expect(promptText("missing")).toBeNull();
   });
 });
 
