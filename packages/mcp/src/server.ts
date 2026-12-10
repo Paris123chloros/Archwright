@@ -10,7 +10,16 @@ import {
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { AREA_IDS, ArchwrightConfig, AreaId, FeatureAnswer, FeatureStatus, ResetOptions, Spec } from "./types.js";
+import {
+  AREA_IDS,
+  ArchwrightConfig,
+  AreaId,
+  FeatureAnswer,
+  FeatureStatus,
+  GenerateMode,
+  ResetOptions,
+  Spec,
+} from "./types.js";
 import { emptySpec, graphPath, loadConfig, loadSpec, saveConfig, saveSpec } from "./engine/spec.js";
 import { computeConfidence, normalizeMinAnswerLength, normalizeThreshold } from "./engine/confidence.js";
 import { applyAnswers, resetAnswers, seedChecklist, selectQuestions } from "./engine/questions.js";
@@ -144,13 +153,18 @@ export const TOOLS = [
   {
     name: "archwright_generate",
     description:
-      "Write the canonical docs + graph from the spec. Use dryRun=true to preview without writing. Refuses below the confidence threshold unless force+ack.",
+      "Write the canonical docs + graph from the spec. mode=suggest/diff previews without writing; mode=write (default) writes. Refuses below the confidence threshold unless force+ack.",
     inputSchema: {
       type: "object",
       properties: {
+        mode: {
+          type: "string",
+          enum: ["suggest", "diff", "write"],
+          description: "suggest/diff plan without writing; write writes files (default).",
+        },
         force: { type: "boolean" },
         ack: { type: "boolean" },
-        dryRun: { type: "boolean", description: "Return the planned files and statuses without writing." },
+        dryRun: { type: "boolean", description: "Legacy alias for mode=suggest." },
         backup: { type: "boolean", description: "Back up existing AGENTS.md/docs before overwriting (default true)." },
         root: ROOT_PROP,
       },
@@ -375,9 +389,10 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
         force: Boolean(a.force),
         ack: Boolean(a.ack),
         dryRun: Boolean(a.dryRun),
+        mode: typeof a.mode === "string" ? (a.mode as GenerateMode) : undefined,
         backup: a.backup === undefined ? undefined : Boolean(a.backup),
       });
-      if (result.dryRun) return { root, ...result };
+      if (result.mode !== "write") return { root, ...result };
       const validation = await validate(root);
       return { root, ...result, validation };
     }
@@ -425,7 +440,7 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
       const spec = await requireSpec(root);
       const drift = await detectDrift(spec, root);
       if (!a.apply) return { root, ...drift };
-      const result = await generate(spec, root, { force: Boolean(a.force), ack: Boolean(a.ack) });
+      const result = await generate(spec, root, { mode: "write", force: Boolean(a.force), ack: Boolean(a.ack) });
       const validation = await validate(root);
       return { root, drift, applied: result, validation };
     }

@@ -12,11 +12,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   per-area `docPaths`, and per-area `managed` authority (`external` | `managed`).
 - `docPathsFor`/`docAuthorityFor` helpers plus `isGenerateMode`/`normalizeGenerateMode`.
 - Spec migration hook (`migrateSpec`, `SPEC_VERSION`) to upgrade older specs on load.
+- `archwright_generate` `mode` (`suggest` | `diff` | `write`); `dryRun` remains an alias for
+  `suggest`, `diff` returns previous content, and `write` is the default for compatibility.
+- Generated results report the effective `mode`.
 
 ### Changed
 
 - `loadConfig`/`saveConfig` normalize values on read and write (clamp thresholds, sanitize paths,
   drop invalid generate modes) without injecting defaults.
+- Read-only generate modes (`suggest`/`diff`) are allowed below the confidence threshold;
+  `archwright_sync` with `apply` always writes.
 
 ## [0.3.0] - 2026-12-09
 

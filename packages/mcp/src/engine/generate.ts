@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { AREA_IDS, ConfidenceReport, Spec } from "../types.js";
+import { AREA_IDS, ConfidenceReport, GenerateMode, Spec } from "../types.js";
 import { computeConfidence } from "./confidence.js";
 import { propose } from "./propose.js";
 import { buildGraph, renderAgents, renderDecisions, renderDoc } from "../templates/docs.js";
@@ -12,7 +12,9 @@ import { normalizeAgentsFile, normalizeBackupRetention, normalizeDocsDir } from 
 export interface GenerateOptions {
   force?: boolean;
   ack?: boolean;
-  /** Compute the file plan without writing anything. */
+  /** `suggest`/`diff` plan without writing; `write` writes. Defaults to config or `write`. */
+  mode?: GenerateMode;
+  /** Legacy alias for `mode: "suggest"`. */
   dryRun?: boolean;
   /** Back up existing user-facing docs before overwriting them. Defaults to true. */
   backup?: boolean;
@@ -24,12 +26,16 @@ export interface PlannedFile {
   path: string;
   status: PlannedStatus;
   content: string;
+  /** Existing content for changed files, populated in `diff` mode. */
+  previous?: string | null;
 }
 
 export interface GenerateResult {
   files: string[];
   confidence: ConfidenceReport;
+  /** True for the read-only modes (`suggest`/`diff`). */
   dryRun: boolean;
+  mode: GenerateMode;
   plan: PlannedFile[];
   backups: string[];
 }
@@ -68,8 +74,12 @@ export async function generate(spec: Spec, root: string, opts: GenerateOptions =
   seedChecklist(spec, config.locale);
   const confidence = computeConfidence(spec, config.confidenceThreshold, config.minAnswerLength);
 
-  // A dry run never writes, so it is safe to preview even below the threshold.
-  if (!confidence.meetsThreshold && !opts.dryRun && !(opts.force && opts.ack)) {
+  // `dryRun` is the legacy alias for the read-only suggest mode.
+  const mode: GenerateMode = opts.dryRun ? "suggest" : (opts.mode ?? config.generateMode ?? "write");
+  const isWrite = mode === "write";
+
+  // Read-only modes are safe to preview even below the threshold.
+  if (!confidence.meetsThreshold && isWrite && !(opts.force && opts.ack)) {
     throw new Error(
       `Confidence ${confidence.overall}% is below ${confidence.threshold}%. ` +
         `Under-specified areas: ${confidence.underSpecified.join(", ")}. ` +
@@ -78,16 +88,15 @@ export async function generate(spec: Spec, root: string, opts: GenerateOptions =
   }
 
   const now = new Date().toISOString();
-  const dryRun = Boolean(opts.dryRun);
   const docsDir = normalizeDocsDir(config.docsDir);
   const agentsFile = normalizeAgentsFile(config.agentsFile);
   const generatedHash = specHash(spec);
-  if (!dryRun) {
+  if (isWrite) {
     spec.generatedAt = now;
     spec.generatedHash = generatedHash;
   }
-  // In a dry run, describe the spec as it would be written without mutating the caller's object.
-  const specForFile: Spec = dryRun ? { ...spec, generatedAt: now, generatedHash } : spec;
+  // In read-only modes, describe the spec as it would be written without mutating the caller's object.
+  const specForFile: Spec = isWrite ? spec : { ...spec, generatedAt: now, generatedHash };
 
   const proposal = propose(spec);
   const graph = buildGraph({ docsDir, agentsFile });
@@ -106,19 +115,23 @@ export async function generate(spec: Spec, root: string, opts: GenerateOptions =
     const abs = path.join(root, rel);
     const written = normalize(content.endsWith("\n") ? content : content + "\n");
     let status: PlannedStatus = "create";
+    let previous: string | null = null;
     try {
       const existing = await fs.readFile(abs, "utf8");
+      previous = existing;
       status = normalize(existing) === written ? "unchanged" : "update";
     } catch {
       status = "create";
     }
-    plan.push({ path: rel.split(path.sep).join("/"), status, content: written });
+    const entry: PlannedFile = { path: rel.split(path.sep).join("/"), status, content: written };
+    if (mode === "diff") entry.previous = previous;
+    plan.push(entry);
   }
 
   const isUserFacing = (rel: string): boolean => rel === agentsFile || rel.startsWith(`${docsDir}/`);
 
   const backups: string[] = [];
-  if (!dryRun) {
+  if (isWrite) {
     const stamp = backupStamp(now);
     for (const entry of plan) {
       if (entry.status === "unchanged") continue;
@@ -140,7 +153,8 @@ export async function generate(spec: Spec, root: string, opts: GenerateOptions =
   return {
     files: plan.map((p) => p.path),
     confidence,
-    dryRun,
+    dryRun: !isWrite,
+    mode,
     plan,
     backups,
   };

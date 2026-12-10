@@ -119,3 +119,32 @@ describe("server end-to-end flow", () => {
     await fs.rm(root, { recursive: true, force: true });
   });
 });
+
+describe("generate mode dispatch", () => {
+  it("advertises mode and does not write in suggest mode", async () => {
+    const generateTool = TOOLS.find((tool) => tool.name === "archwright_generate");
+    expect(generateTool).toBeTruthy();
+    expect(JSON.stringify(generateTool?.inputSchema)).toContain('"mode"');
+
+    const root = await tempRoot();
+    await dispatch("archwright_init", { mode: "new", root });
+    const batch = (await dispatch("archwright_questions", { root, limit: 100 })) as {
+      questions: { items: { id: string }[] }[];
+    };
+    const ids = batch.questions.flatMap((group) => group.items.map((item) => item.id));
+    await dispatch("archwright_record_answers", {
+      root,
+      answers: ids.map((id) => ({ id, answer: "Confirmed by the project owner." })),
+    });
+
+    const suggest = (await dispatch("archwright_generate", { root, mode: "suggest" })) as {
+      mode: string;
+      files: string[];
+    };
+    expect(suggest.mode).toBe("suggest");
+    expect(suggest.files).toContain("AGENTS.md");
+    await expect(fs.access(path.join(root, "AGENTS.md"))).rejects.toBeTruthy();
+
+    await fs.rm(root, { recursive: true, force: true });
+  });
+});
