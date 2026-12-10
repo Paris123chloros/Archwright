@@ -1,0 +1,417 @@
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { execFile } from "node:child_process";
+import { AREA_IDS, ChecklistItem, Spec } from "../types.js";
+import { QUESTION_BANK } from "../data/questions.js";
+import { derivePrefill, PrefillConfidence } from "./prefill.js";
+import { areasForType } from "./questions.js";
+import { walkRepository } from "./scan.js";
+import { evidencePath } from "./spec.js";
+
+const READ_LIMIT = 200_000;
+const GIT_TIMEOUT_MS = 5000;
+const CONFIDENCE_RANK: Record<PrefillConfidence, number> = { low: 1, medium: 2, high: 3 };
+
+const LANG_EXT: Record<string, string> = {
+  ".ts": "TypeScript",
+  ".tsx": "TypeScript",
+  ".js": "JavaScript",
+  ".jsx": "JavaScript",
+  ".py": "Python",
+  ".go": "Go",
+  ".rs": "Rust",
+  ".java": "Java",
+  ".kt": "Kotlin",
+  ".rb": "Ruby",
+  ".php": "PHP",
+  ".cs": "C#",
+  ".swift": "Swift",
+  ".sql": "SQL",
+};
+
+const MANIFEST_BASENAMES = new Set([
+  "package.json",
+  "pyproject.toml",
+  "requirements.txt",
+  "go.mod",
+  "Cargo.toml",
+  "pom.xml",
+  "Gemfile",
+  "composer.json",
+]);
+
+export interface EvidenceSuggestion {
+  /** Checklist item id the suggestion answers. */
+  id: string;
+  answer: string;
+  /** Where the evidence came from (file path, git, etc.). */
+  source: string;
+  confidence: PrefillConfidence;
+}
+
+export interface EvidenceFacts {
+  languages: string[];
+  manifests: string[];
+  hasCi: boolean;
+  hasCodeowners: boolean;
+  hasMigrations: boolean;
+  hasEnvExample: boolean;
+  gitAuthors: number | null;
+}
+
+export interface EvidenceResult {
+  root: string;
+  truncated: boolean;
+  suggestions: EvidenceSuggestion[];
+  facts: EvidenceFacts;
+  notes: string[];
+  evidenceFile: string;
+}
+
+export interface Confirmation {
+  id: string;
+  decision: "accept" | "edit" | "reject";
+  answer?: string;
+}
+
+async function readText(root: string, rel: string): Promise<string> {
+  try {
+    const handle = await fs.open(path.join(root, rel), "r");
+    try {
+      const buffer = Buffer.alloc(READ_LIMIT);
+      const { bytesRead } = await handle.read(buffer, 0, READ_LIMIT, 0);
+      return buffer.subarray(0, bytesRead).toString("utf8");
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return "";
+  }
+}
+
+function gitAuthorCount(root: string): Promise<number | null> {
+  return new Promise((resolve) => {
+    execFile(
+      "git",
+      ["shortlog", "-sne", "--no-merges", "HEAD"],
+      { cwd: root, timeout: GIT_TIMEOUT_MS, maxBuffer: 1024 * 1024, encoding: "utf8" },
+      (error, stdout) => {
+        if (error || typeof stdout !== "string") {
+          resolve(null);
+          return;
+        }
+        const authors = new Set(
+          stdout
+            .split(/\r?\n/)
+            .map((line) => line.replace(/^\s*\d+\s+/, "").trim())
+            .filter((line) => line.length > 0),
+        );
+        resolve(authors.size);
+      },
+    );
+  });
+}
+
+function mergeSuggestions(suggestions: EvidenceSuggestion[]): EvidenceSuggestion[] {
+  const best = new Map<string, EvidenceSuggestion>();
+  for (const suggestion of suggestions) {
+    const existing = best.get(suggestion.id);
+    if (!existing || CONFIDENCE_RANK[suggestion.confidence] > CONFIDENCE_RANK[existing.confidence]) {
+      best.set(suggestion.id, suggestion);
+    }
+  }
+  return [...best.values()];
+}
+
+function buildFacts(files: string[], gitAuthors: number | null): EvidenceFacts {
+  const languages = new Set<string>();
+  for (const file of files) {
+    const lang = LANG_EXT[path.extname(file).toLowerCase()];
+    if (lang) languages.add(lang);
+  }
+  return {
+    languages: [...languages].sort(),
+    manifests: files.filter((file) => MANIFEST_BASENAMES.has(path.basename(file))),
+    hasCi: files.some(
+      (file) =>
+        /^\.github\/workflows\/.+\.ya?ml$/i.test(file) ||
+        file === ".gitlab-ci.yml" ||
+        file === ".circleci/config.yml" ||
+        file === "Jenkinsfile" ||
+        /^azure-pipelines\.ya?ml$/i.test(file),
+    ),
+    hasCodeowners: files.some((file) => /(^|\/)CODEOWNERS$/i.test(file)),
+    hasMigrations: files.some(
+      (file) => /(^|\/)(migrations?|migrate)\//.test(file) || /\.sql$/i.test(file) || /schema\.prisma$/i.test(file),
+    ),
+    hasEnvExample: files.some((file) => /(^|\/)\.env\.example$/i.test(file)),
+    gitAuthors,
+  };
+}
+
+async function rootDeps(root: string, files: string[]): Promise<{ deps: string[]; source: string } | null> {
+  if (!files.includes("package.json")) return null;
+  const text = await readText(root, "package.json");
+  try {
+    const pkg = JSON.parse(text) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    return {
+      deps: Object.keys({ ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) }),
+      source: "package.json",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Deterministic evidence scan: mine manifests, docs, CI, governance, schema,
+ * security signals, and git history into checklist suggestions with sources.
+ */
+export async function scanEvidence(root: string): Promise<EvidenceResult> {
+  const { files, truncated } = await walkRepository(root);
+  const notes: string[] = [];
+  const suggestions: EvidenceSuggestion[] = [];
+
+  const prefill = await derivePrefill(root, files);
+  notes.push(...prefill.notes);
+  for (const answer of prefill.answers) {
+    suggestions.push({ id: answer.id, answer: answer.answer, source: answer.source, confidence: answer.confidence });
+  }
+  if (prefill.detectedType) {
+    suggestions.push({
+      id: "arch-type",
+      answer: prefill.detectedType,
+      source: "dependency manifests",
+      confidence: "medium",
+    });
+  }
+
+  // CI and test signals.
+  const ciFiles = files.filter(
+    (file) =>
+      /^\.github\/workflows\/.+\.ya?ml$/i.test(file) ||
+      file === ".gitlab-ci.yml" ||
+      file === ".circleci/config.yml" ||
+      file === "Jenkinsfile" ||
+      /^azure-pipelines\.ya?ml$/i.test(file),
+  );
+  if (ciFiles.length > 0) {
+    const names = new Set<string>();
+    if (ciFiles.some((file) => file.startsWith(".github/"))) names.add("GitHub Actions");
+    if (ciFiles.includes(".gitlab-ci.yml")) names.add("GitLab CI");
+    if (ciFiles.includes(".circleci/config.yml")) names.add("CircleCI");
+    if (ciFiles.includes("Jenkinsfile")) names.add("Jenkins");
+    if (ciFiles.some((file) => /^azure-pipelines/i.test(file))) names.add("Azure Pipelines");
+    suggestions.push({
+      id: "ops-cicd",
+      answer: `CI via ${[...names].join(", ")}.`,
+      source: ciFiles[0],
+      confidence: "high",
+    });
+
+    let runsTests = false;
+    let runsLint = false;
+    for (const file of ciFiles.slice(0, 5)) {
+      const text = await readText(root, file);
+      if (
+        /\b(npm|yarn|pnpm)\s+(run\s+)?test\b|\bpytest\b|\bgo test\b|cargo test|mvn test|gradle test|\bvitest\b|\bjest\b/i.test(
+          text,
+        )
+      ) {
+        runsTests = true;
+      }
+      if (/\b(eslint|prettier|flake8|ruff|golangci|clippy|checkstyle|lint)\b/i.test(text)) runsLint = true;
+    }
+    if (runsTests) {
+      suggestions.push({
+        id: "gov-testing",
+        answer: `CI runs tests${runsLint ? " and lint" : ""}.`,
+        source: ciFiles[0],
+        confidence: "high",
+      });
+    }
+  }
+
+  // Review governance.
+  const codeowners = files.find((file) => /(^|\/)CODEOWNERS$/i.test(file));
+  const prTemplate = files.find((file) => /^\.github\/PULL_REQUEST_TEMPLATE(\.md)?$/i.test(file));
+  if (codeowners) {
+    suggestions.push({
+      id: "gov-review",
+      answer: "CODEOWNERS defines required reviewers.",
+      source: codeowners,
+      confidence: "medium",
+    });
+  } else if (prTemplate) {
+    suggestions.push({
+      id: "gov-review",
+      answer: "A pull-request template defines the review checklist.",
+      source: prTemplate,
+      confidence: "low",
+    });
+  }
+
+  // Data model signals.
+  const prisma = files.find((file) => /(^|\/)schema\.prisma$/i.test(file));
+  const sqlFiles = files.filter((file) => /\.sql$/i.test(file));
+  if (prisma) {
+    suggestions.push({
+      id: "data-entities",
+      answer: "The Prisma schema defines the stored entities.",
+      source: prisma,
+      confidence: "medium",
+    });
+    suggestions.push({
+      id: "data-integrity",
+      answer: "Prisma manages the database schema and migrations.",
+      source: prisma,
+      confidence: "low",
+    });
+  } else if (sqlFiles.length > 0) {
+    suggestions.push({
+      id: "data-entities",
+      answer: `SQL schema or migrations define entities (${sqlFiles.length} file(s)).`,
+      source: sqlFiles[0],
+      confidence: "low",
+    });
+    suggestions.push({
+      id: "data-integrity",
+      answer: "SQL migrations present; confirm consistency requirements.",
+      source: sqlFiles[0],
+      confidence: "low",
+    });
+  }
+
+  // Security signals.
+  const envExample = files.find((file) => /(^|\/)\.env\.example$/i.test(file));
+  if (envExample) {
+    suggestions.push({
+      id: "sec-secrets",
+      answer: "Secrets are supplied via environment variables (.env.example present).",
+      source: envExample,
+      confidence: "medium",
+    });
+  }
+  const pkg = await rootDeps(root, files);
+  if (pkg) {
+    const authDeps = pkg.deps.filter((dep) =>
+      /^(passport|passport-.*|next-auth|@auth\/.*|clerk|@clerk\/.*|auth0|lucia|firebase)$/.test(dep),
+    );
+    if (authDeps.length > 0) {
+      suggestions.push({
+        id: "sec-auth",
+        answer: `Uses ${authDeps.join(", ")} for authentication.`,
+        source: pkg.source,
+        confidence: "medium",
+      });
+    }
+  }
+
+  // Team size from git history.
+  const gitAuthors = await gitAuthorCount(root);
+  if (gitAuthors !== null) {
+    suggestions.push({
+      id: "arch-team",
+      answer: `${gitAuthors} contributor(s) in git history.`,
+      source: "git shortlog",
+      confidence: gitAuthors > 1 ? "medium" : "low",
+    });
+  }
+
+  const merged = mergeSuggestions(suggestions);
+  const facts = buildFacts(files, gitAuthors);
+  const evidenceFile = evidencePath(root);
+  await fs.mkdir(path.dirname(evidenceFile), { recursive: true });
+  await fs.writeFile(
+    evidenceFile,
+    JSON.stringify(
+      { generatedAt: new Date().toISOString(), root, truncated, suggestions: merged, facts, notes },
+      null,
+      2,
+    ) + "\n",
+    "utf8",
+  );
+
+  return { root, truncated, suggestions: merged, facts, notes, evidenceFile };
+}
+
+export interface ApplySuggestionsResult {
+  applied: number;
+  /** Suggestions whose question is not relevant to this project. */
+  skipped: string[];
+}
+
+/**
+ * Mark open checklist items as `suggested` from evidence. Never overwrites an
+ * answered item. Creates a missing item from the question bank when the evidence
+ * proves the question is relevant.
+ */
+export function applySuggestions(spec: Spec, suggestions: EvidenceSuggestion[]): ApplySuggestionsResult {
+  const defs = new Map(QUESTION_BANK.map((def) => [def.id, def]));
+  const seededAreas = new Set(areasForType(spec.project.type));
+  const index = new Map<string, ChecklistItem>();
+  for (const area of AREA_IDS) {
+    for (const item of spec.areas[area].checklist) index.set(item.id, item);
+  }
+
+  let applied = 0;
+  const skipped: string[] = [];
+  for (const suggestion of suggestions) {
+    const existing = index.get(suggestion.id);
+    if (existing) {
+      // Only fill unanswered items; confirmed and N/A answers win.
+      if (existing.status !== "open") continue;
+      existing.status = "suggested";
+      existing.answer = suggestion.answer;
+      existing.source = suggestion.source;
+      applied++;
+      continue;
+    }
+
+    const def = defs.get(suggestion.id);
+    if (!def || !seededAreas.has(def.area) || (def.projectTypes && !def.projectTypes.includes(spec.project.type))) {
+      skipped.push(suggestion.id);
+      continue;
+    }
+    const created: ChecklistItem = {
+      id: def.id,
+      q: def.question,
+      status: "suggested",
+      answer: suggestion.answer,
+      source: suggestion.source,
+    };
+    spec.areas[def.area].checklist.push(created);
+    index.set(created.id, created);
+    applied++;
+  }
+  return { applied, skipped };
+}
+
+export function confirmSuggestions(spec: Spec, updates: Confirmation[]): { updated: number; unknown: string[] } {
+  const index = new Map<string, ChecklistItem>();
+  for (const area of AREA_IDS) {
+    for (const item of spec.areas[area].checklist) index.set(item.id, item);
+  }
+  let updated = 0;
+  const unknown: string[] = [];
+  for (const update of updates) {
+    const item = index.get(update.id);
+    if (!item) {
+      unknown.push(update.id);
+      continue;
+    }
+    if (update.decision === "reject") {
+      item.status = "open";
+      item.answer = "";
+      delete item.source;
+    } else {
+      if (update.decision === "edit" && typeof update.answer === "string") item.answer = update.answer;
+      item.status = "answered";
+    }
+    updated++;
+  }
+  return { updated, unknown };
+}

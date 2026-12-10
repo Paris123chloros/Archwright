@@ -35,6 +35,8 @@ import { appendDecisions, DecisionInput } from "./engine/decisions.js";
 import { updateProject, ProjectPatch } from "./engine/project.js";
 import { applyPrefill } from "./engine/prefill.js";
 import { audit, consolidate } from "./engine/audit.js";
+import { applySuggestions, confirmSuggestions, scanEvidence } from "./engine/evidence.js";
+import type { Confirmation } from "./engine/evidence.js";
 import { nextStep } from "./engine/next.js";
 import { buildGraph } from "./templates/docs.js";
 import { ADOPT_PLAYBOOK, FEATURE_PLAYBOOK, INIT_PLAYBOOK } from "./data/playbooks.js";
@@ -264,8 +266,38 @@ export const TOOLS = [
     },
   },
   {
+    name: "archwright_scan",
+    description:
+      "Scan the repository for deterministic evidence and mark open questions with suggested answers that carry sources.",
+    inputSchema: { type: "object", properties: { root: ROOT_PROP } },
+  },
+  {
+    name: "archwright_confirm",
+    description:
+      "Confirm, edit, or reject suggested answers from archwright_scan; only confirmed answers count toward confidence.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        answers: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              decision: { type: "string", enum: ["accept", "edit", "reject"] },
+              answer: { type: "string" },
+            },
+            required: ["id", "decision"],
+          },
+        },
+        root: ROOT_PROP,
+      },
+      required: ["answers"],
+    },
+  },
+  {
     name: "archwright_status",
-    description: "Return current spec summary, confidence, and open-question count.",
+    description: "Current spec summary + confidence + open questions.",
     inputSchema: { type: "object", properties: { root: ROOT_PROP } },
   },
   {
@@ -482,6 +514,26 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
         ...(consolidated ? { consolidated } : {}),
         ...(prefillApplied ? { prefillApplied } : {}),
       };
+    }
+
+    case "archwright_scan": {
+      const spec = await requireSpec(root);
+      const result = await scanEvidence(root);
+      const applied = applySuggestions(spec, result.suggestions);
+      const config = await loadConfig(root);
+      const confidence = computeConfidence(spec, config.confidenceThreshold, config.minAnswerLength);
+      await saveSpec(root, spec);
+      return { ...result, root, applied, confidence };
+    }
+
+    case "archwright_confirm": {
+      const spec = await requireSpec(root);
+      const updates = Array.isArray(a.answers) ? (a.answers as Confirmation[]) : [];
+      const result = confirmSuggestions(spec, updates);
+      const config = await loadConfig(root);
+      const confidence = computeConfidence(spec, config.confidenceThreshold, config.minAnswerLength);
+      await saveSpec(root, spec);
+      return { root, ...result, confidence };
     }
 
     case "archwright_status": {

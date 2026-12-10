@@ -20,6 +20,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   generated dirs, and a file cap with `truncated` reporting.
 - `archwright_audit` reports `protectedMarkdown` and `truncated`.
 - MCP `prompts` capability exposing the `init`, `adopt`, and `feature` playbooks.
+- `archwright_scan` (deterministic repo evidence → suggested answers with sources) and
+  `archwright_confirm` (accept/edit/reject suggestions).
+- `archwright_confidence` reports `evidenceCoverage` separately from confidence.
 
 ### Changed
 
@@ -35,6 +38,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Root resolution prefers the MCP client's advertised workspace root (`roots/list`); explicit
   `root` and `ARCHWRIGHT_ROOT` still take precedence.
 - `npm run dogfood` records the durable decisions and supports `--dry-run`.
+- Suggested answers (`status: "suggested"`) are excluded from confidence until confirmed.
 
 ## [0.3.0] - 2026-12-09
 

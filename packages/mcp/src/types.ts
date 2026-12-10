@@ -2,7 +2,7 @@ export type AreaId = "product" | "data" | "architecture" | "security" | "governa
 export const AREA_IDS: AreaId[] = ["product", "data", "architecture", "security", "governance", "ops"];
 
 export type ProjectType = "web-app" | "api" | "mobile" | "library" | "data-ml" | "other";
-export type AnswerStatus = "open" | "answered" | "na";
+export type AnswerStatus = "open" | "answered" | "na" | "suggested";
 export type Priority = "critical" | "high" | "medium" | "low";
 
 export interface ChecklistItem {
@@ -10,6 +10,8 @@ export interface ChecklistItem {
   q: string;
   status: AnswerStatus;
   answer?: string;
+  /** Where an evidence-backed answer came from (file path, git, etc.). */
+  source?: string;
 }
 
 export interface AreaState {
@@ -118,8 +120,8 @@ export interface OpenItem {
   area: AreaId;
   id: string;
   q: string;
-  /** Why the item still blocks: never answered, or answered too briefly. */
-  reason?: "open" | "short";
+  /** Why the item still blocks: open, answered too briefly, or awaiting confirmation. */
+  reason?: "open" | "short" | "suggested";
 }
 
 export interface ConfidenceReport {
@@ -130,6 +132,13 @@ export interface ConfidenceReport {
   underSpecified: AreaId[];
   /** Every checklist item still blocking the threshold, so callers can list the exact gaps. */
   openItems: OpenItem[];
+  /** How much of the charter is backed by evidence (suggested or confirmed). */
+  evidenceCoverage: {
+    suggested: number;
+    confirmed: number;
+    total: number;
+    percent: number;
+  };
 }
 
 /** How `archwright_generate` behaves: plan-only vs. writing to disk. */

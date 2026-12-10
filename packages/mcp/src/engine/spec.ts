@@ -23,6 +23,10 @@ export function configPath(root: string): string {
   return path.join(archwrightDir(root), "config.json");
 }
 
+export function evidencePath(root: string): string {
+  return path.join(archwrightDir(root), "evidence.json");
+}
+
 export function emptySpec(): Spec {
   const areas = {} as Record<AreaId, AreaState>;
   for (const area of AREA_IDS) areas[area] = { confidence: 0, checklist: [] };
