@@ -23,6 +23,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `archwright_scan` (deterministic repo evidence → suggested answers with sources) and
   `archwright_confirm` (accept/edit/reject suggestions).
 - `archwright_confidence` reports `evidenceCoverage` separately from confidence.
+- Evidence extractors for Docker/Kubernetes/Terraform, Firestore rules, observability dependencies,
+  migration directories, and ADR decision candidates (`decisionCandidates`).
+- `archwright_next` recommends `archwright_scan` when a repo has signals and `archwright_confirm`
+  when suggested answers await confirmation.
 
 ### Changed
 

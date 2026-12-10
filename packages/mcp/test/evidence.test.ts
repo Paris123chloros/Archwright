@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { emptySpec } from "../src/engine/spec.js";
+import { emptySpec, saveSpec } from "../src/engine/spec.js";
 import { computeConfidence } from "../src/engine/confidence.js";
+import { nextStep } from "../src/engine/next.js";
 import { applySuggestions, confirmSuggestions, scanEvidence } from "../src/engine/evidence.js";
 import { dispatch } from "../src/server.js";
 import type { AreaId, ChecklistItem } from "../src/types.js";
@@ -175,5 +176,62 @@ describe("scan and confirm via dispatch", () => {
     expect(confirmed.confidence.overall).toBeGreaterThanOrEqual(before);
 
     await fs.rm(root, { recursive: true, force: true });
+  });
+});
+
+describe("additional evidence extractors", () => {
+  it("detects IaC, Firestore rules, observability deps, and ADR decisions", async () => {
+    const dir = await tempRoot("archwright-evidence-more-");
+    await write(dir, "package.json", JSON.stringify({ dependencies: { "@sentry/node": "^7", "prom-client": "^15" } }));
+    await write(dir, "Dockerfile", "FROM node:20\n");
+    await write(dir, "k8s/deployment.yaml", "kind: Deployment\n");
+    await write(dir, "firestore.rules", "rules_version = '2';\n");
+    await write(
+      dir,
+      "docs/adr/0001-use-postgres.md",
+      "# Use PostgreSQL\n\n## Decision\n\nUse PostgreSQL for storage.\n",
+    );
+
+    const result = await scanEvidence(dir);
+    const ids = result.suggestions.map((suggestion) => suggestion.id);
+    expect(ids).toContain("ops-env");
+    expect(ids).toContain("sec-auth");
+    expect(ids).toContain("ops-observability");
+    expect(result.decisionCandidates.length).toBeGreaterThan(0);
+    expect(result.decisionCandidates[0].from).toBe("docs/adr/0001-use-postgres.md");
+    expect(result.decisionCandidates[0].what).toContain("PostgreSQL");
+
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+});
+
+describe("next step guidance", () => {
+  it("recommends confirming suggested answers", async () => {
+    const dir = await tempRoot("archwright-next-confirm-");
+    const spec = emptySpec();
+    applySuggestions(spec, [
+      { id: "product-scope", answer: "Suggested scope", source: "README.md", confidence: "high" },
+    ]);
+    await saveSpec(dir, spec);
+
+    const step = await nextStep(dir);
+    expect(step.stage).toBe("confirm");
+    expect(step.tool).toBe("archwright_confirm");
+    expect(step.suggested?.some((item) => item.id === "product-scope")).toBe(true);
+
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it("recommends scanning when a repo has signals but no evidence", async () => {
+    const dir = await tempRoot("archwright-next-scan-");
+    await write(dir, "package.json", "{}");
+    const spec = emptySpec();
+    await saveSpec(dir, spec);
+
+    const step = await nextStep(dir);
+    expect(step.stage).toBe("scan");
+    expect(step.tool).toBe("archwright_scan");
+
+    await fs.rm(dir, { recursive: true, force: true });
   });
 });

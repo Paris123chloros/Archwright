@@ -59,10 +59,19 @@ export interface EvidenceFacts {
   gitAuthors: number | null;
 }
 
+export interface DecisionCandidate {
+  /** Path the candidate was mined from. */
+  from: string;
+  title: string;
+  status?: string;
+  what: string;
+}
+
 export interface EvidenceResult {
   root: string;
   truncated: boolean;
   suggestions: EvidenceSuggestion[];
+  decisionCandidates: DecisionCandidate[];
   facts: EvidenceFacts;
   notes: string[];
   evidenceFile: string;
@@ -164,6 +173,28 @@ async function rootDeps(root: string, files: string[]): Promise<{ deps: string[]
   } catch {
     return null;
   }
+}
+
+function sectionText(text: string, heading: RegExp): string {
+  const lines = text.split(/\r?\n/);
+  let capturing = false;
+  const out: string[] = [];
+  for (const line of lines) {
+    if (!capturing) {
+      if (heading.test(line)) capturing = true;
+      continue;
+    }
+    if (/^#{1,6}\s+/.test(line)) break;
+    out.push(line);
+  }
+  return out.join("\n").trim();
+}
+
+function adrCandidate(file: string, text: string): DecisionCandidate {
+  const title = (text.match(/^#\s+(.+)$/m)?.[1] ?? path.basename(file, path.extname(file))).trim();
+  const status = text.match(/^\s*(?:status|state)\s*[:\-]\s*(.+)$/im)?.[1]?.trim();
+  const decision = sectionText(text, /^#{2,6}\s+(decision|summary|context)/i);
+  return { from: file, title, ...(status ? { status } : {}), what: decision || title };
 }
 
 /**
@@ -308,6 +339,57 @@ export async function scanEvidence(root: string): Promise<EvidenceResult> {
         confidence: "medium",
       });
     }
+    const observabilityDeps = pkg.deps.filter((dep) =>
+      /^(@sentry\/|dd-trace$|prom-client$|@opentelemetry\/|newrelic$|datadog)/.test(dep),
+    );
+    if (observabilityDeps.length > 0) {
+      suggestions.push({
+        id: "ops-observability",
+        answer: `Observability via ${observabilityDeps.join(", ")}.`,
+        source: pkg.source,
+        confidence: "medium",
+      });
+    }
+  }
+
+  // Firebase / Firestore access rules.
+  const firestoreRules = files.find((file) => /(^|\/)firestore\.rules$/i.test(file));
+  if (firestoreRules) {
+    suggestions.push({
+      id: "sec-auth",
+      answer: "Firestore security rules gate data access.",
+      source: firestoreRules,
+      confidence: "medium",
+    });
+  }
+
+  // Infrastructure-as-code.
+  const docker = files.find((file) => /(^|\/)(Dockerfile|docker-compose\.ya?ml)$/i.test(file));
+  const k8s = files.find((file) => /(^|\/)(k8s|kubernetes|helm|charts|deploy)\/.*\.ya?ml$/i.test(file));
+  const terraform = files.filter((file) => /\.tf$/i.test(file));
+  const iacSource = docker ?? k8s ?? terraform[0];
+  if (iacSource) {
+    const parts: string[] = [];
+    if (docker) parts.push("Docker");
+    if (k8s) parts.push("Kubernetes");
+    if (terraform.length > 0) parts.push("Terraform");
+    suggestions.push({
+      id: "ops-env",
+      answer: `Containerized or provisioned deployment via ${parts.join(", ")}.`,
+      source: iacSource,
+      confidence: "medium",
+    });
+  }
+
+  // Migration files without a recognized ORM.
+  const migrationFile = files.find((file) => /(^|\/)(migrations?|db\/migrate|alembic)\//.test(file));
+  if (!prisma && sqlFiles.length === 0 && migrationFile) {
+    suggestions.push({
+      id: "data-entities",
+      answer: "Migration files define the schema.",
+      source: migrationFile,
+      confidence: "low",
+    });
   }
 
   // Team size from git history.
@@ -321,6 +403,16 @@ export async function scanEvidence(root: string): Promise<EvidenceResult> {
     });
   }
 
+  // Architecture decision records.
+  const adrFiles = files.filter((file) =>
+    /(^|\/)(adr|adrs|decisions|architecture-decision-records)\/.+\.md$/i.test(file),
+  );
+  const decisionCandidates: DecisionCandidate[] = [];
+  for (const file of adrFiles.slice(0, 50)) {
+    const text = await readText(root, file);
+    if (text) decisionCandidates.push(adrCandidate(file, text));
+  }
+
   const merged = mergeSuggestions(suggestions);
   const facts = buildFacts(files, gitAuthors);
   const evidenceFile = evidencePath(root);
@@ -328,14 +420,14 @@ export async function scanEvidence(root: string): Promise<EvidenceResult> {
   await fs.writeFile(
     evidenceFile,
     JSON.stringify(
-      { generatedAt: new Date().toISOString(), root, truncated, suggestions: merged, facts, notes },
+      { generatedAt: new Date().toISOString(), root, truncated, suggestions: merged, decisionCandidates, facts, notes },
       null,
       2,
     ) + "\n",
     "utf8",
   );
 
-  return { root, truncated, suggestions: merged, facts, notes, evidenceFile };
+  return { root, truncated, suggestions: merged, decisionCandidates, facts, notes, evidenceFile };
 }
 
 export interface ApplySuggestionsResult {
