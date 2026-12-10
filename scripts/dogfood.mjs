@@ -2,6 +2,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  appendDecisions,
   applyAnswers,
   computeConfidence,
   emptySpec,
@@ -78,6 +79,44 @@ updateProject(spec, {
   ],
 });
 
+appendDecisions(spec, [
+  {
+    area: "architecture",
+    what: "Adopt is non-destructive: generate supports suggest/diff/write.",
+    why: "Let mid-way projects preview and merge without overwriting existing docs.",
+  },
+  {
+    area: "architecture",
+    what: "docPaths/managed map areas to authoritative docs; external areas are never written.",
+    why: "Respect user-owned architecture, security, and governance docs during adoption.",
+  },
+  {
+    area: "architecture",
+    what: "Config is normalized on load/save; an invalid generateMode is dropped.",
+    why: "Prevent a typo from silently selecting a destructive default.",
+  },
+  {
+    area: "data",
+    what: "Repository scans honor .gitignore/.dockerignore and are bounded by a file cap.",
+    why: "Keep adoption usable on very large repositories without hanging.",
+  },
+  {
+    area: "governance",
+    what: "Consolidation is report-only by default and never moves README/community docs.",
+    why: "Prevent accidental restructuring of a repository's public documentation.",
+  },
+  {
+    area: "architecture",
+    what: "Root resolution prefers the MCP client's roots/list workspace.",
+    why: "Write to the host's actual project instead of an unexpected working directory.",
+  },
+  {
+    area: "product",
+    what: "Expose init/adopt/feature playbooks as MCP prompts.",
+    why: "Standardize the agent workflow without relying on prose in AGENTS.md.",
+  },
+]);
+
 const config = await loadConfig(root);
 seedChecklist(spec, config.locale);
 
@@ -94,7 +133,13 @@ for (let round = 0; round < 20; round++) {
   seedChecklist(spec, config.locale);
 }
 
-await saveSpec(root, spec);
-const result = await generate(spec, root);
-console.log(`Dogfooded Archwright's own charter: ${result.files.length} file(s).`);
-for (const file of result.files) console.log(`  - ${file}`);
+const dryRun = process.argv.includes("--dry-run");
+if (!dryRun) await saveSpec(root, spec);
+const result = await generate(spec, root, dryRun ? { mode: "suggest" } : {});
+if (dryRun) {
+  console.log(`Dogfood preview: ${result.plan.length} file(s) planned.`);
+  for (const file of result.plan) console.log(`  - ${file.status}: ${file.path}`);
+} else {
+  console.log(`Dogfooded Archwright's own charter: ${result.files.length} file(s).`);
+  for (const file of result.files) console.log(`  - ${file}`);
+}

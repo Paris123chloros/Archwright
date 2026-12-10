@@ -13,7 +13,10 @@
         "non-goals",
         "success"
       ],
-      "owns_invariants": []
+      "owns_invariants": [],
+      "paths": [
+        "docs/product.md"
+      ]
     },
     "data": {
       "path": "docs/data.md",
@@ -30,7 +33,10 @@
         "retention",
         "migration"
       ],
-      "owns_invariants": []
+      "owns_invariants": [],
+      "paths": [
+        "docs/data.md"
+      ]
     },
     "architecture": {
       "path": "docs/architecture.md",
@@ -46,7 +52,10 @@
         "data-model",
         "integration"
       ],
-      "owns_invariants": []
+      "owns_invariants": [],
+      "paths": [
+        "docs/architecture.md"
+      ]
     },
     "security": {
       "path": "docs/security.md",
@@ -64,7 +73,10 @@
         "threat",
         "vulnerability"
       ],
-      "owns_invariants": []
+      "owns_invariants": [],
+      "paths": [
+        "docs/security.md"
+      ]
     },
     "governance": {
       "path": "docs/governance.md",
@@ -79,7 +91,10 @@
         "process",
         "release"
       ],
-      "owns_invariants": []
+      "owns_invariants": [],
+      "paths": [
+        "docs/governance.md"
+      ]
     },
     "ops": {
       "path": "docs/ops.md",
@@ -96,7 +111,10 @@
         "monitoring",
         "backup"
       ],
-      "owns_invariants": []
+      "owns_invariants": [],
+      "paths": [
+        "docs/ops.md"
+      ]
     }
   }
 }

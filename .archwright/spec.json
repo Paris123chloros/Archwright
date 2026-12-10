@@ -241,8 +241,58 @@
       ]
     }
   },
-  "decisions": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "date": "2026-12-10",
+      "area": "architecture",
+      "what": "Adopt is non-destructive: generate supports suggest/diff/write.",
+      "why": "Let mid-way projects preview and merge without overwriting existing docs."
+    },
+    {
+      "id": "D2",
+      "date": "2026-12-10",
+      "area": "architecture",
+      "what": "docPaths/managed map areas to authoritative docs; external areas are never written.",
+      "why": "Respect user-owned architecture, security, and governance docs during adoption."
+    },
+    {
+      "id": "D3",
+      "date": "2026-12-10",
+      "area": "architecture",
+      "what": "Config is normalized on load/save; an invalid generateMode is dropped.",
+      "why": "Prevent a typo from silently selecting a destructive default."
+    },
+    {
+      "id": "D4",
+      "date": "2026-12-10",
+      "area": "data",
+      "what": "Repository scans honor .gitignore/.dockerignore and are bounded by a file cap.",
+      "why": "Keep adoption usable on very large repositories without hanging."
+    },
+    {
+      "id": "D5",
+      "date": "2026-12-10",
+      "area": "governance",
+      "what": "Consolidation is report-only by default and never moves README/community docs.",
+      "why": "Prevent accidental restructuring of a repository's public documentation."
+    },
+    {
+      "id": "D6",
+      "date": "2026-12-10",
+      "area": "architecture",
+      "what": "Root resolution prefers the MCP client's roots/list workspace.",
+      "why": "Write to the host's actual project instead of an unexpected working directory."
+    },
+    {
+      "id": "D7",
+      "date": "2026-12-10",
+      "area": "product",
+      "what": "Expose init/adopt/feature playbooks as MCP prompts.",
+      "why": "Standardize the agent workflow without relying on prose in AGENTS.md."
+    }
+  ],
   "features": [],
-  "generatedAt": "2026-12-09T17:54:30.020Z",
-  "generatedHash": "fe8823b90c7f11796737944f08ba45898ca9d83a930e809b3b1fca5aa22065bd"
+  "generatedAt": "2026-12-10T19:46:03.376Z",
+  "generatedHash": "5603e0887834e5ad2f03408d941a713cdefaa73da0e338461b7c546f2717b4d2"
 }

@@ -34,6 +34,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   README/community docs are never moved.
 - Root resolution prefers the MCP client's advertised workspace root (`roots/list`); explicit
   `root` and `ARCHWRIGHT_ROOT` still take precedence.
+- `npm run dogfood` records the durable decisions and supports `--dry-run`.
 
 ## [0.3.0] - 2026-12-09
 

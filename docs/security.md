@@ -3,7 +3,7 @@ id: security
 reads: [product, architecture]
 relevant_when: [auth, authentication, authorization, secret, pii, compliance, threat, vulnerability]
 owns_invariants: []
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # Security
