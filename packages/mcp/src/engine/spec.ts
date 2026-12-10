@@ -1,7 +1,11 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { AREA_IDS, ArchwrightConfig, AreaId, AreaState, Spec } from "../types.js";
+import { normalizeConfig } from "./paths.js";
 import { seedChecklist } from "./questions.js";
+
+/** Bump when the spec shape changes; `migrateSpec` upgrades older files on load. */
+export const SPEC_VERSION = 1;
 
 export function archwrightDir(root: string): string {
   return path.join(root, ".archwright");
@@ -24,7 +28,7 @@ export function emptySpec(): Spec {
   for (const area of AREA_IDS) areas[area] = { confidence: 0, checklist: [] };
 
   const spec: Spec = {
-    version: 1,
+    version: SPEC_VERSION,
     project: { name: "", type: "other", description: "", users: [], scale: "", nonGoals: [] },
     stack: { frontend: [], backend: [], database: [], infra: [] },
     compliance: ["OWASP-Top10"],
@@ -41,19 +45,25 @@ export function emptySpec(): Spec {
   return spec;
 }
 
+/**
+ * Upgrade a loaded spec to the current shape. Fields added after the first release
+ * are filled in; future migrations (for example a v2 memory store) hook in here.
+ */
+export function migrateSpec(spec: Spec): Spec {
+  if (!Array.isArray(spec.features)) spec.features = [];
+  if (!Array.isArray(spec.decisions)) spec.decisions = [];
+  if (spec.generatedHash === undefined) spec.generatedHash = null;
+  for (const feature of spec.features) {
+    if (!Array.isArray(feature.answers)) feature.answers = [];
+    if (!Array.isArray(feature.decisionIds)) feature.decisionIds = [];
+  }
+  return spec;
+}
+
 export async function loadSpec(root: string): Promise<Spec | null> {
   try {
     const raw = await fs.readFile(specPath(root), "utf8");
-    const spec = JSON.parse(raw) as Spec;
-    // `features` was added after the first release; normalize legacy specs.
-    if (!Array.isArray(spec.features)) spec.features = [];
-    if (!Array.isArray(spec.decisions)) spec.decisions = [];
-    if (spec.generatedHash === undefined) spec.generatedHash = null;
-    for (const feature of spec.features) {
-      if (!Array.isArray(feature.answers)) feature.answers = [];
-      if (!Array.isArray(feature.decisionIds)) feature.decisionIds = [];
-    }
-    return spec;
+    return migrateSpec(JSON.parse(raw) as Spec);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw err;
@@ -68,7 +78,7 @@ export async function saveSpec(root: string, spec: Spec): Promise<void> {
 export async function loadConfig(root: string): Promise<ArchwrightConfig> {
   try {
     const raw = await fs.readFile(configPath(root), "utf8");
-    return JSON.parse(raw) as ArchwrightConfig;
+    return normalizeConfig(JSON.parse(raw) as ArchwrightConfig);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
     throw err;
@@ -77,5 +87,5 @@ export async function loadConfig(root: string): Promise<ArchwrightConfig> {
 
 export async function saveConfig(root: string, config: ArchwrightConfig): Promise<void> {
   await fs.mkdir(archwrightDir(root), { recursive: true });
-  await fs.writeFile(configPath(root), JSON.stringify(config, null, 2) + "\n", "utf8");
+  await fs.writeFile(configPath(root), JSON.stringify(normalizeConfig(config), null, 2) + "\n", "utf8");
 }
