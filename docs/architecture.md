@@ -3,7 +3,7 @@ id: architecture
 reads: [product]
 relevant_when: [api, endpoint, service, component, stack, data-model, integration]
 owns_invariants: []
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # Architecture

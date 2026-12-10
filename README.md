@@ -109,7 +109,8 @@ Archwright writes into your project's root folder. It resolves the root in this 
 
 1. a `root` argument passed to a tool call,
 2. the `ARCHWRIGHT_ROOT` environment variable,
-3. the nearest folder (walking up from the working directory) containing `.archwright/`, `AGENTS.md`, `.git/`, or `package.json`.
+3. the workspace root the MCP client advertises via `roots/list` (when supported),
+4. the nearest folder (walking up from the working directory) containing `.archwright/`, `AGENTS.md`, `.git/`, or `package.json`.
 
 If your agent launches MCP servers from somewhere unexpected, either set `ARCHWRIGHT_ROOT` or pass `root`.
 
@@ -127,14 +128,16 @@ Root detection prefers the nearest `.archwright/` or `AGENTS.md`, so a monorepo 
 | `archwright_confidence` | Deterministic per-area + overall confidence, including the open items that block the threshold |
 | `archwright_propose` | Baseline architecture/security/governance proposal |
 | `archwright_apply_decisions` | Append decisions with rationale; `feature` links them to a feature |
-| `archwright_generate` | Write docs + graph (refuses below the threshold unless force+ack); `dryRun` previews, edits are backed up |
+| `archwright_generate` | Write docs + graph; `mode=suggest/diff` previews without writing, `write` (default) writes; refuses below the threshold unless force+ack; edits are backed up |
 | `archwright_context` | Minimal read set for a task (context router); pass `areas` to force nodes |
 | `archwright_feature` | Intake a feature: route areas, surface guardrails + questions, store answers/status, record it |
 | `archwright_sync` | Detect drift between the spec and generated charter; `apply=true` regenerates |
 | `archwright_validate` | Graph integrity: reachability, orphans, front-matter, node cap |
-| `archwright_audit` | Scan an existing project for docs, stack, sprawl, and prefill suggestions |
+| `archwright_audit` | Scan for docs, stack, and sprawl; `consolidate` proposes moves (report-only unless `apply=true`, and never moves README/community docs); `prefill` applies suggestions |
 | `archwright_status` | Current spec summary + confidence + open questions |
 | `archwright_config` | Read or update config (threshold, answer length, retention, output paths, locale) |
+
+The server also exposes the `init`, `adopt`, and `feature` playbooks as MCP **prompts** (and as `archwright://playbook/*` resources).
 
 ## Adding features after generation
 
@@ -164,6 +167,8 @@ The feature is stored in `.archwright/spec.json` under `features` and rendered i
 
 Prefill only fills empty fields and open questions; it never overwrites what you provided. The applied changes are returned as `prefillApplied` (and shown in `archwright_audit` under `prefill`). Run `archwright_audit` with `prefill: true` to apply suggestions to an existing spec later.
 
+`archwright_audit` with `consolidate: true` reports the non-canonical markdown it would move into `docs/archive/`; add `apply: true` to move it. README and community files (`CONTRIBUTING`, `SECURITY`, `CHANGELOG`, `CODEOWNERS`, `.github/**`, …) are protected and never moved.
+
 ## Confidence model
 
 Each area (product, data, architecture, security, governance, ops) has a checklist. Confidence = resolved items / total items. Overall = average across areas. Generation is blocked below **95%** unless you explicitly override (`force=true, ack=true`). If you opt out early, Archwright shows the actual percentages and under-specified areas, and requires a second confirmation.
@@ -172,7 +177,7 @@ The threshold is configurable via `archwright_config` (stored in `.archwright/co
 
 `minAnswerLength` (default 3) makes confidence honest: an item counts only when it is marked N/A or answered with enough text. Short answers are reported with `reason: "short"` instead of silently passing.
 
-Other config keys: `backupRetention` (default 10), `docsDir` (default `docs`), `agentsFile` (default `AGENTS.md`), and `locale` (`en` or `es` for the question bank).
+Other config keys: `backupRetention` (default 10), `docsDir` (default `docs`), `agentsFile` (default `AGENTS.md`), and `locale` (`en` or `es` for the question bank). The config file also accepts `generateMode` (`suggest`/`diff`/`write`), `docPaths` (map an area to existing docs), and `managed` (`external` for docs Archwright must not write).
 
 An item can be reopened for editing by recording it with `status: "open"`, or reset in bulk with `reset: { all: true }`, `reset: { area: "security" }`, or `reset: { ids: [...] }`.
 
@@ -192,7 +197,7 @@ Set `locale` to `es` with `archwright_config` to serve the question bank in Span
 
 ### Preview and backups
 
-`archwright_generate` supports `dryRun: true`, which returns the planned files, their `create`/`update`/`unchanged` status, and the confidence report without writing anything. A dry run is allowed even below the threshold so you can inspect a weak charter safely.
+`archwright_generate` supports `mode: "suggest" | "diff" | "write"` (and `dryRun: true` as an alias for `suggest`). Read-only modes return the planned files, their `create`/`update`/`unchanged` status, and the confidence report without writing anything; `diff` also includes the previous content. Read-only modes are allowed even below the threshold so you can inspect a weak charter safely. `write` is the default.
 
 A real generate backs up any changed `AGENTS.md` or `docs/*` file to `.archwright/backups/<timestamp>/` before overwriting it (disable with `backup: false`). Old snapshots are pruned to `backupRetention` (default 10). Unchanged files are left untouched and reported as `unchanged`.
 

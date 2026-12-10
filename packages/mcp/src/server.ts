@@ -6,11 +6,22 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
   CallToolRequestSchema,
+  GetPromptRequestSchema,
+  ListPromptsRequestSchema,
   ListResourcesRequestSchema,
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { AREA_IDS, ArchwrightConfig, AreaId, FeatureAnswer, FeatureStatus, ResetOptions, Spec } from "./types.js";
+import {
+  AREA_IDS,
+  ArchwrightConfig,
+  AreaId,
+  FeatureAnswer,
+  FeatureStatus,
+  GenerateMode,
+  ResetOptions,
+  Spec,
+} from "./types.js";
 import { emptySpec, graphPath, loadConfig, loadSpec, saveConfig, saveSpec } from "./engine/spec.js";
 import { computeConfidence, normalizeMinAnswerLength, normalizeThreshold } from "./engine/confidence.js";
 import { applyAnswers, resetAnswers, seedChecklist, selectQuestions } from "./engine/questions.js";
@@ -28,7 +39,7 @@ import { nextStep } from "./engine/next.js";
 import { buildGraph } from "./templates/docs.js";
 import { ADOPT_PLAYBOOK, FEATURE_PLAYBOOK, INIT_PLAYBOOK } from "./data/playbooks.js";
 import { SUPPORTED_LOCALES } from "./data/locales.js";
-import { resolveRoot } from "./engine/root.js";
+import { resolveRoot, setMcpRoot } from "./engine/root.js";
 import { normalizeAgentsFile, normalizeBackupRetention, normalizeDocsDir } from "./engine/paths.js";
 
 const ROOT_PROP = {
@@ -144,13 +155,18 @@ export const TOOLS = [
   {
     name: "archwright_generate",
     description:
-      "Write the canonical docs + graph from the spec. Use dryRun=true to preview without writing. Refuses below the confidence threshold unless force+ack.",
+      "Write the canonical docs + graph from the spec. mode=suggest/diff previews without writing; mode=write (default) writes. Refuses below the confidence threshold unless force+ack.",
     inputSchema: {
       type: "object",
       properties: {
+        mode: {
+          type: "string",
+          enum: ["suggest", "diff", "write"],
+          description: "suggest/diff plan without writing; write writes files (default).",
+        },
         force: { type: "boolean" },
         ack: { type: "boolean" },
-        dryRun: { type: "boolean", description: "Return the planned files and statuses without writing." },
+        dryRun: { type: "boolean", description: "Legacy alias for mode=suggest." },
         backup: { type: "boolean", description: "Back up existing AGENTS.md/docs before overwriting (default true)." },
         root: ROOT_PROP,
       },
@@ -236,11 +252,12 @@ export const TOOLS = [
   {
     name: "archwright_audit",
     description:
-      "Audit an existing project for docs, stack, markdown sprawl, and prefill suggestions. consolidate=true moves sprawl; prefill=true applies suggestions.",
+      "Audit an existing project for docs, stack, markdown sprawl, and prefill suggestions. consolidate=true proposes moves (report-only unless apply=true); prefill=true applies suggestions.",
     inputSchema: {
       type: "object",
       properties: {
-        consolidate: { type: "boolean" },
+        consolidate: { type: "boolean", description: "Propose moving non-canonical markdown to docs/archive/." },
+        apply: { type: "boolean", description: "With consolidate, actually move files (default false)." },
         prefill: { type: "boolean", description: "Apply prefill suggestions to the existing spec." },
         root: ROOT_PROP,
       },
@@ -280,6 +297,20 @@ export const RESOURCES = [
   { uri: "archwright://spec", name: "Current spec", mimeType: "application/json" },
   { uri: "archwright://graph", name: "Context graph", mimeType: "application/json" },
 ];
+
+export const PROMPTS = [
+  { name: "init", description: "Greenfield intake playbook." },
+  { name: "adopt", description: "Existing-project adoption playbook." },
+  { name: "feature", description: "Feature intake playbook." },
+];
+
+/** Resolve a prompt name to its playbook text, or null when unknown. */
+export function promptText(name: string): string | null {
+  if (name === "init") return INIT_PLAYBOOK;
+  if (name === "adopt") return ADOPT_PLAYBOOK;
+  if (name === "feature") return FEATURE_PLAYBOOK;
+  return null;
+}
 
 async function requireSpec(root: string): Promise<Spec> {
   const spec = await loadSpec(root);
@@ -375,9 +406,10 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
         force: Boolean(a.force),
         ack: Boolean(a.ack),
         dryRun: Boolean(a.dryRun),
+        mode: typeof a.mode === "string" ? (a.mode as GenerateMode) : undefined,
         backup: a.backup === undefined ? undefined : Boolean(a.backup),
       });
-      if (result.dryRun) return { root, ...result };
+      if (result.mode !== "write") return { root, ...result };
       const validation = await validate(root);
       return { root, ...result, validation };
     }
@@ -425,7 +457,7 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
       const spec = await requireSpec(root);
       const drift = await detectDrift(spec, root);
       if (!a.apply) return { root, ...drift };
-      const result = await generate(spec, root, { force: Boolean(a.force), ack: Boolean(a.ack) });
+      const result = await generate(spec, root, { mode: "write", force: Boolean(a.force), ack: Boolean(a.ack) });
       const validation = await validate(root);
       return { root, drift, applied: result, validation };
     }
@@ -436,8 +468,7 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
 
     case "archwright_audit": {
       const report = await audit(root);
-      let moved: { moved: string[] } | null = null;
-      if (a.consolidate) moved = await consolidate(root, report);
+      const consolidated = a.consolidate ? await consolidate(root, report, { apply: Boolean(a.apply) }) : null;
       let prefillApplied: { fields: string[]; answers: string[] } | null = null;
       if (a.prefill) {
         const spec = await requireSpec(root);
@@ -446,7 +477,11 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
         seedChecklist(spec, config.locale);
         await saveSpec(root, spec);
       }
-      return { ...report, ...(moved ? { consolidated: moved } : {}), ...(prefillApplied ? { prefillApplied } : {}) };
+      return {
+        ...report,
+        ...(consolidated ? { consolidated } : {}),
+        ...(prefillApplied ? { prefillApplied } : {}),
+      };
     }
 
     case "archwright_status": {
@@ -520,8 +555,36 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
   }
 }
 
+/**
+ * Adopt the client's workspace root (MCP `roots/list`) as the project root.
+ * Only file:// URIs are supported; explicit `root` args and ARCHWRIGHT_ROOT still win.
+ */
+async function registerClientRoots(server: Server): Promise<void> {
+  if (!server.getClientCapabilities()?.roots) return;
+  try {
+    const { roots } = await server.listRoots();
+    for (const root of roots) {
+      if (!root.uri.startsWith("file:")) continue;
+      try {
+        setMcpRoot(fileURLToPath(root.uri));
+        return;
+      } catch {
+        // Ignore malformed file URIs and keep looking.
+      }
+    }
+  } catch {
+    // Client declined or does not implement roots/list; fall back to env/cwd.
+  }
+}
+
 async function main(): Promise<void> {
-  const server = new Server({ name: "archwright", version: "0.3.0" }, { capabilities: { tools: {}, resources: {} } });
+  const server = new Server(
+    { name: "archwright", version: "0.3.0" },
+    { capabilities: { tools: {}, resources: {}, prompts: {} } },
+  );
+  server.oninitialized = () => {
+    void registerClientRoots(server);
+  };
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
 
@@ -535,6 +598,17 @@ async function main(): Promise<void> {
       const message = err instanceof Error ? err.message : String(err);
       return { isError: true, content: [{ type: "text", text: message }] };
     }
+  });
+
+  server.setRequestHandler(ListPromptsRequestSchema, async () => ({ prompts: PROMPTS }));
+
+  server.setRequestHandler(GetPromptRequestSchema, async (request) => {
+    const text = promptText(request.params.name);
+    if (!text) throw new Error(`Unknown prompt: ${request.params.name}`);
+    return {
+      description: `${request.params.name} playbook`,
+      messages: [{ role: "user" as const, content: { type: "text" as const, text } }],
+    };
   });
 
   server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: RESOURCES }));

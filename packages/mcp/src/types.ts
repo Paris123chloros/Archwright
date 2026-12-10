@@ -89,7 +89,10 @@ export interface Spec {
 }
 
 export interface GraphNode {
+  /** Primary doc for this area (first entry of `paths`). */
   path: string;
+  /** All docs backing this area when configured; defaults to the single generated path. */
+  paths?: string[];
   reads: AreaId[];
   relevant_when: string[];
   owns_invariants: string[];
@@ -129,6 +132,12 @@ export interface ConfidenceReport {
   openItems: OpenItem[];
 }
 
+/** How `archwright_generate` behaves: plan-only vs. writing to disk. */
+export type GenerateMode = "suggest" | "diff" | "write";
+
+/** Whether Archwright owns a doc (`managed`) or must not modify it (`external`). */
+export type DocAuthority = "external" | "managed";
+
 export interface ArchwrightConfig {
   /** Confidence required before generation is allowed (50-100). Defaults to 95. */
   confidenceThreshold?: number;
@@ -142,6 +151,12 @@ export interface ArchwrightConfig {
   agentsFile?: string;
   /** Preferred locale for questions ("en" by default; "es" is bundled). */
   locale?: string;
+  /** Default behavior for `archwright_generate`; unset lets callers choose (adopt => suggest). */
+  generateMode?: GenerateMode;
+  /** Authoritative docs per area; generation routes here and never replaces external ones. */
+  docPaths?: Partial<Record<AreaId, string[]>>;
+  /** Whether Archwright owns (`managed`) or must not modify (`external`) each area's docs. */
+  managed?: Partial<Record<AreaId, DocAuthority>>;
 }
 
 export interface ResetOptions {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { dispatch, TOOLS } from "../src/server.js";
+import { dispatch, PROMPTS, promptText, TOOLS } from "../src/server.js";
 
 async function tempRoot(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), "archwright-server-"));
@@ -26,6 +26,14 @@ describe("server tool surface", () => {
     const root = await tempRoot();
     await expect(dispatch("archwright_nope", { root })).rejects.toThrow(/Unknown tool/);
     await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it("exposes the playbook prompts", () => {
+    expect(PROMPTS.map((prompt) => prompt.name)).toEqual(["init", "adopt", "feature"]);
+    expect(promptText("init")).toContain("greenfield intake playbook");
+    expect(promptText("adopt")).toContain("adoption playbook");
+    expect(promptText("feature")).toContain("feature intake playbook");
+    expect(promptText("missing")).toBeNull();
   });
 });
 
@@ -115,6 +123,60 @@ describe("server end-to-end flow", () => {
       nodes: string[];
     };
     expect(context.nodes).toContain("security");
+
+    await fs.rm(root, { recursive: true, force: true });
+  });
+});
+
+describe("generate mode dispatch", () => {
+  it("advertises mode and does not write in suggest mode", async () => {
+    const generateTool = TOOLS.find((tool) => tool.name === "archwright_generate");
+    expect(generateTool).toBeTruthy();
+    expect(JSON.stringify(generateTool?.inputSchema)).toContain('"mode"');
+
+    const root = await tempRoot();
+    await dispatch("archwright_init", { mode: "new", root });
+    const batch = (await dispatch("archwright_questions", { root, limit: 100 })) as {
+      questions: { items: { id: string }[] }[];
+    };
+    const ids = batch.questions.flatMap((group) => group.items.map((item) => item.id));
+    await dispatch("archwright_record_answers", {
+      root,
+      answers: ids.map((id) => ({ id, answer: "Confirmed by the project owner." })),
+    });
+
+    const suggest = (await dispatch("archwright_generate", { root, mode: "suggest" })) as {
+      mode: string;
+      files: string[];
+    };
+    expect(suggest.mode).toBe("suggest");
+    expect(suggest.files).toContain("AGENTS.md");
+    await expect(fs.access(path.join(root, "AGENTS.md"))).rejects.toBeTruthy();
+
+    await fs.rm(root, { recursive: true, force: true });
+  });
+});
+
+describe("audit consolidation", () => {
+  it("is report-only unless apply is set and protects community docs", async () => {
+    const root = await tempRoot();
+    await fs.writeFile(path.join(root, "README.md"), "# Readme\n", "utf8");
+    await fs.writeFile(path.join(root, "notes.md"), "# Notes\n", "utf8");
+
+    const reportOnly = (await dispatch("archwright_audit", { root, consolidate: true })) as {
+      consolidated: { applied: boolean; proposed: string[]; skipped: string[] };
+    };
+    expect(reportOnly.consolidated.applied).toBe(false);
+    expect(reportOnly.consolidated.proposed).toContain("notes.md");
+    expect(reportOnly.consolidated.skipped).toContain("README.md");
+    await fs.access(path.join(root, "notes.md"));
+
+    const applied = (await dispatch("archwright_audit", { root, consolidate: true, apply: true })) as {
+      consolidated: { applied: boolean; moved: string[] };
+    };
+    expect(applied.consolidated.applied).toBe(true);
+    await expect(fs.access(path.join(root, "notes.md"))).rejects.toBeTruthy();
+    await fs.access(path.join(root, "README.md"));
 
     await fs.rm(root, { recursive: true, force: true });
   });

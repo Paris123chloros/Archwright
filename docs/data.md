@@ -3,7 +3,7 @@ id: data
 reads: [product, architecture, security]
 relevant_when: [schema, entities, pii, privacy, retention, migration]
 owns_invariants: []
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # Data

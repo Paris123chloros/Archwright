@@ -4,6 +4,38 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Config scaffolding for non-destructive adoption: `generateMode` (`suggest` | `diff` | `write`),
+  per-area `docPaths`, and per-area `managed` authority (`external` | `managed`).
+- `docPathsFor`/`docAuthorityFor` helpers plus `isGenerateMode`/`normalizeGenerateMode`.
+- Spec migration hook (`migrateSpec`, `SPEC_VERSION`) to upgrade older specs on load.
+- `archwright_generate` `mode` (`suggest` | `diff` | `write`); `dryRun` remains an alias for
+  `suggest`, `diff` returns previous content, and `write` is the default for compatibility.
+- Generated results report the effective `mode`.
+- Graph nodes and `archwright_context` expose per-area `paths` from config `docPaths`.
+- Ignore-aware repository walk (`engine/scan.ts`) honoring `.gitignore`/`.dockerignore`, always-skip
+  generated dirs, and a file cap with `truncated` reporting.
+- `archwright_audit` reports `protectedMarkdown` and `truncated`.
+- MCP `prompts` capability exposing the `init`, `adopt`, and `feature` playbooks.
+
+### Changed
+
+- `loadConfig`/`saveConfig` normalize values on read and write (clamp thresholds, sanitize paths,
+  drop invalid generate modes) without injecting defaults.
+- Read-only generate modes (`suggest`/`diff`) are allowed below the confidence threshold;
+  `archwright_sync` with `apply` always writes.
+- `archwright_validate` accepts external docs (existence only) while still requiring front-matter
+  on managed docs.
+- `archwright_generate` never writes a managed doc for an area marked `external`.
+- `archwright_audit` consolidation is report-only by default; `apply=true` moves files, and
+  README/community docs are never moved.
+- Root resolution prefers the MCP client's advertised workspace root (`roots/list`); explicit
+  `root` and `ARCHWRIGHT_ROOT` still take precedence.
+- `npm run dogfood` records the durable decisions and supports `--dry-run`.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added
@@ -57,6 +89,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Initial Archwright engine: spec, question bank, confidence, proposal, generation.
 
+[Unreleased]: https://github.com/Paris123chloros/Archwright/compare/v0.3.0...HEAD
 [0.3.0]: https://github.com/Paris123chloros/Archwright/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Paris123chloros/Archwright/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Paris123chloros/Archwright/releases/tag/v0.1.0
