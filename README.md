@@ -125,7 +125,7 @@ Root detection prefers the nearest `.archwright/` or `AGENTS.md`, so a monorepo 
 | `archwright_update_project` | Record project fields; direct fields replace, `append`/`remove` adjust lists, `preset` bootstraps a stack |
 | `archwright_questions` | Next adaptive question batch (least-covered areas first) |
 | `archwright_record_answers` | Record answers by id, reopen items (`status: "open"`), or reset with `reset` |
-| `archwright_confidence` | Deterministic per-area + overall confidence, including the open items that block the threshold |
+| `archwright_confidence` | Deterministic per-area + overall confidence, evidence coverage, and the open items that block the threshold |
 | `archwright_propose` | Baseline architecture/security/governance proposal |
 | `archwright_apply_decisions` | Append decisions with rationale; `feature` links them to a feature |
 | `archwright_generate` | Write docs + graph; `mode=suggest/diff` previews without writing, `write` (default) writes; refuses below the threshold unless force+ack; edits are backed up |
@@ -134,6 +134,8 @@ Root detection prefers the nearest `.archwright/` or `AGENTS.md`, so a monorepo 
 | `archwright_sync` | Detect drift between the spec and generated charter; `apply=true` regenerates |
 | `archwright_validate` | Graph integrity: reachability, orphans, front-matter, node cap |
 | `archwright_audit` | Scan for docs, stack, and sprawl; `consolidate` proposes moves (report-only unless `apply=true`, and never moves README/community docs); `prefill` applies suggestions |
+| `archwright_scan` | Mine the repo for deterministic evidence and mark open questions with sourced suggestions |
+| `archwright_confirm` | Accept, edit, or reject suggested answers; only confirmed answers count toward confidence |
 | `archwright_status` | Current spec summary + confidence + open questions |
 | `archwright_config` | Read or update config (threshold, answer length, retention, output paths, locale) |
 
@@ -176,6 +178,10 @@ Each area (product, data, architecture, security, governance, ops) has a checkli
 The threshold is configurable via `archwright_config` (stored in `.archwright/config.json`, clamped to 50-100). `archwright_confidence` and `archwright_next` return the exact open items that block the threshold, so the agent can resolve gaps instead of guessing.
 
 `minAnswerLength` (default 3) makes confidence honest: an item counts only when it is marked N/A or answered with enough text. Short answers are reported with `reason: "short"` instead of silently passing.
+
+### Evidence
+
+`archwright_scan` reads manifests, CI configs, `CODEOWNERS`, schemas/migrations, `.env.example`, auth/observability dependencies, Docker/Kubernetes/Terraform, and ADR files, then marks open questions with `status: "suggested"` and a `source`. Suggested answers do **not** count toward confidence until you confirm them with `archwright_confirm` (`accept`, `edit`, or `reject`). `archwright_confidence` reports `evidenceCoverage` separately from the confidence gate. `archwright_next` points at `archwright_scan` when a repository has signals but no evidence yet, and at `archwright_confirm` while suggestions are pending. `archwright_scan` also returns ADR `decisionCandidates` you can record with `archwright_apply_decisions`.
 
 Other config keys: `backupRetention` (default 10), `docsDir` (default `docs`), `agentsFile` (default `AGENTS.md`), and `locale` (`en` or `es` for the question bank). The config file also accepts `generateMode` (`suggest`/`diff`/`write`), `docPaths` (map an area to existing docs), and `managed` (`external` for docs Archwright must not write).
 
