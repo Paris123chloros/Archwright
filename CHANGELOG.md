@@ -15,6 +15,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `archwright_generate` `mode` (`suggest` | `diff` | `write`); `dryRun` remains an alias for
   `suggest`, `diff` returns previous content, and `write` is the default for compatibility.
 - Generated results report the effective `mode`.
+- Graph nodes and `archwright_context` expose per-area `paths` from config `docPaths`.
 
 ### Changed
 
@@ -22,6 +23,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   drop invalid generate modes) without injecting defaults.
 - Read-only generate modes (`suggest`/`diff`) are allowed below the confidence threshold;
   `archwright_sync` with `apply` always writes.
+- `archwright_validate` accepts external docs (existence only) while still requiring front-matter
+  on managed docs.
+- `archwright_generate` never writes a managed doc for an area marked `external`.
 
 ## [0.3.0] - 2026-12-09
 

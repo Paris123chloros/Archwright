@@ -89,7 +89,10 @@ export interface Spec {
 }
 
 export interface GraphNode {
+  /** Primary doc for this area (first entry of `paths`). */
   path: string;
+  /** All docs backing this area when configured; defaults to the single generated path. */
+  paths?: string[];
   reads: AreaId[];
   relevant_when: string[];
   owns_invariants: string[];

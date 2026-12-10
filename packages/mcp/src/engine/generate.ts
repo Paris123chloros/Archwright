@@ -7,7 +7,7 @@ import { buildGraph, renderAgents, renderDecisions, renderDoc } from "../templat
 import { archwrightDir, loadConfig } from "./spec.js";
 import { seedChecklist } from "./questions.js";
 import { specHash } from "./hash.js";
-import { normalizeAgentsFile, normalizeBackupRetention, normalizeDocsDir } from "./paths.js";
+import { docAuthorityFor, normalizeAgentsFile, normalizeBackupRetention, normalizeDocsDir } from "./paths.js";
 
 export interface GenerateOptions {
   force?: boolean;
@@ -99,10 +99,12 @@ export async function generate(spec: Spec, root: string, opts: GenerateOptions =
   const specForFile: Spec = isWrite ? spec : { ...spec, generatedAt: now, generatedHash };
 
   const proposal = propose(spec);
-  const graph = buildGraph({ docsDir, agentsFile });
+  const graph = buildGraph({ docsDir, agentsFile, docPaths: config.docPaths });
   const contents: { rel: string; content: string }[] = [];
 
   for (const area of AREA_IDS) {
+    // External docs are user-owned; never generate a managed copy over them.
+    if (docAuthorityFor(config, area) === "external") continue;
     contents.push({ rel: `${docsDir}/${area}.md`, content: renderDoc(area, spec, proposal, graph) });
   }
   contents.push({ rel: `${docsDir}/decisions.md`, content: renderDecisions(spec) });

@@ -2,6 +2,8 @@ import { AreaId, Graph } from "../types.js";
 
 export interface ContextResult {
   nodes: AreaId[];
+  /** The docs backing each matched node, so callers can read the right files. */
+  paths: Partial<Record<AreaId, string[]>>;
   reason: Record<string, string>;
   invariantsHint: string;
 }
@@ -169,8 +171,15 @@ export function readSetForTask(graph: Graph, task: string, opts: ContextOptions 
     reason.product = "default anchor (no trigger matched)";
   }
 
+  const paths: Partial<Record<AreaId, string[]>> = {};
+  for (const area of matched) {
+    const node = graph.nodes[area];
+    paths[area] = node.paths && node.paths.length > 0 ? node.paths : [node.path];
+  }
+
   return {
     nodes: [...matched],
+    paths,
     reason,
     invariantsHint: "Always honor the invariants in AGENTS.md before acting.",
   };

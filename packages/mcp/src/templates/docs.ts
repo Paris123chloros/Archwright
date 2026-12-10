@@ -5,6 +5,15 @@ import { normalizeAgentsFile, normalizeDocsDir } from "../engine/paths.js";
 export interface GraphOptions {
   docsDir?: string;
   agentsFile?: string;
+  docPaths?: Partial<Record<AreaId, string[]>>;
+}
+
+function pathsFor(area: AreaId, docs: string, docPaths?: Partial<Record<AreaId, string[]>>): string[] {
+  const configured = docPaths?.[area];
+  const cleaned = Array.isArray(configured)
+    ? configured.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0)
+    : [];
+  return cleaned.length > 0 ? cleaned : [`${docs}/${area}.md`];
 }
 
 export function buildGraph(opts: GraphOptions = {}): Graph {
@@ -57,6 +66,11 @@ export function buildGraph(opts: GraphOptions = {}): Graph {
       owns_invariants: [],
     },
   };
+  for (const area of AREA_IDS) {
+    const paths = pathsFor(area, docs, opts.docPaths);
+    nodes[area].path = paths[0];
+    nodes[area].paths = paths;
+  }
   return { version: 1, root: agents, decisions: `${docs}/decisions.md`, nodes };
 }
 
@@ -198,7 +212,9 @@ export function renderAgents(spec: Spec, graph: Graph): string {
   lines.push("| If the task touches | Read |");
   lines.push("|---|---|");
   for (const area of AREA_IDS) {
-    lines.push(`| ${graph.nodes[area].relevant_when.join(", ")} | ${graph.nodes[area].path} |`);
+    const node = graph.nodes[area];
+    const paths = node.paths && node.paths.length > 0 ? node.paths : [node.path];
+    lines.push(`| ${node.relevant_when.join(", ")} | ${paths.join(", ")} |`);
   }
   lines.push("");
   lines.push("## Working agreement");
