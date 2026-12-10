@@ -148,3 +148,28 @@ describe("generate mode dispatch", () => {
     await fs.rm(root, { recursive: true, force: true });
   });
 });
+
+describe("audit consolidation", () => {
+  it("is report-only unless apply is set and protects community docs", async () => {
+    const root = await tempRoot();
+    await fs.writeFile(path.join(root, "README.md"), "# Readme\n", "utf8");
+    await fs.writeFile(path.join(root, "notes.md"), "# Notes\n", "utf8");
+
+    const reportOnly = (await dispatch("archwright_audit", { root, consolidate: true })) as {
+      consolidated: { applied: boolean; proposed: string[]; skipped: string[] };
+    };
+    expect(reportOnly.consolidated.applied).toBe(false);
+    expect(reportOnly.consolidated.proposed).toContain("notes.md");
+    expect(reportOnly.consolidated.skipped).toContain("README.md");
+    await fs.access(path.join(root, "notes.md"));
+
+    const applied = (await dispatch("archwright_audit", { root, consolidate: true, apply: true })) as {
+      consolidated: { applied: boolean; moved: string[] };
+    };
+    expect(applied.consolidated.applied).toBe(true);
+    await expect(fs.access(path.join(root, "notes.md"))).rejects.toBeTruthy();
+    await fs.access(path.join(root, "README.md"));
+
+    await fs.rm(root, { recursive: true, force: true });
+  });
+});

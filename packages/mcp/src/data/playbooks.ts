@@ -22,7 +22,7 @@ export const ADOPT_PLAYBOOK = `Archwright — existing project adoption playbook
 If you are ever unsure what to do next, call archwright_next to get the next action and exact tool call.
 
 1. AUDIT: Call archwright_audit to discover existing docs, stack hints, markdown sprawl, and prefill suggestions. When you call archwright_init with mode='adopt', obvious project fields and answers are prefilled automatically; review the returned prefillApplied list with the user before proceeding. Report findings to the user.
-2. CONSOLIDATE: If the user agrees, call archwright_audit with consolidate=true to move non-canonical markdown into docs/archive/ (non-destructive).
+2. CONSOLIDATE: If the user agrees, call archwright_audit with consolidate=true to see proposed moves; add apply=true to actually move non-canonical markdown into docs/archive/. Protected docs (README, community files) are never moved.
 3. RECONCILE: Read the canonical docs and scan the code. Ask targeted questions about gaps and contradictions; record with archwright_record_answers and archwright_update_project.
 4. GAP-FILL: Call archwright_questions to cover areas missing a node, until archwright_confidence is >= 95% (same opt-out rule as greenfield).
 5. PROPOSE + REFINE + CONFIRM + GENERATE + VALIDATE: same as the greenfield flow.

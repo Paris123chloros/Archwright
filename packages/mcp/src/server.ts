@@ -250,11 +250,12 @@ export const TOOLS = [
   {
     name: "archwright_audit",
     description:
-      "Audit an existing project for docs, stack, markdown sprawl, and prefill suggestions. consolidate=true moves sprawl; prefill=true applies suggestions.",
+      "Audit an existing project for docs, stack, markdown sprawl, and prefill suggestions. consolidate=true proposes moves (report-only unless apply=true); prefill=true applies suggestions.",
     inputSchema: {
       type: "object",
       properties: {
-        consolidate: { type: "boolean" },
+        consolidate: { type: "boolean", description: "Propose moving non-canonical markdown to docs/archive/." },
+        apply: { type: "boolean", description: "With consolidate, actually move files (default false)." },
         prefill: { type: "boolean", description: "Apply prefill suggestions to the existing spec." },
         root: ROOT_PROP,
       },
@@ -451,8 +452,7 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
 
     case "archwright_audit": {
       const report = await audit(root);
-      let moved: { moved: string[] } | null = null;
-      if (a.consolidate) moved = await consolidate(root, report);
+      const consolidated = a.consolidate ? await consolidate(root, report, { apply: Boolean(a.apply) }) : null;
       let prefillApplied: { fields: string[]; answers: string[] } | null = null;
       if (a.prefill) {
         const spec = await requireSpec(root);
@@ -461,7 +461,11 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
         seedChecklist(spec, config.locale);
         await saveSpec(root, spec);
       }
-      return { ...report, ...(moved ? { consolidated: moved } : {}), ...(prefillApplied ? { prefillApplied } : {}) };
+      return {
+        ...report,
+        ...(consolidated ? { consolidated } : {}),
+        ...(prefillApplied ? { prefillApplied } : {}),
+      };
     }
 
     case "archwright_status": {

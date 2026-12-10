@@ -16,6 +16,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `suggest`, `diff` returns previous content, and `write` is the default for compatibility.
 - Generated results report the effective `mode`.
 - Graph nodes and `archwright_context` expose per-area `paths` from config `docPaths`.
+- Ignore-aware repository walk (`engine/scan.ts`) honoring `.gitignore`/`.dockerignore`, always-skip
+  generated dirs, and a file cap with `truncated` reporting.
+- `archwright_audit` reports `protectedMarkdown` and `truncated`.
 
 ### Changed
 
@@ -26,6 +29,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `archwright_validate` accepts external docs (existence only) while still requiring front-matter
   on managed docs.
 - `archwright_generate` never writes a managed doc for an area marked `external`.
+- `archwright_audit` consolidation is report-only by default; `apply=true` moves files, and
+  README/community docs are never moved.
 
 ## [0.3.0] - 2026-12-09
 

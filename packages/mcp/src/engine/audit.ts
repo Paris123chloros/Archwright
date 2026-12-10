@@ -1,15 +1,20 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { derivePrefill, Prefill } from "./prefill.js";
+import { walkRepository } from "./scan.js";
 
 export interface AuditReport {
   root: string;
   existingArchwright: boolean;
   canonicalDocs: string[];
   otherMarkdown: string[];
+  /** Non-canonical docs that are never moved (README, community files). */
+  protectedMarkdown: string[];
   stackHints: { files: string[]; languages: string[] };
   prefill: Prefill;
   notes: string[];
+  /** True when the scan hit the file cap before finishing. */
+  truncated: boolean;
 }
 
 const CANONICAL = new Set([
@@ -22,8 +27,6 @@ const CANONICAL = new Set([
   "docs/ops.md",
   "docs/decisions.md",
 ]);
-
-const SKIP = new Set(["node_modules", ".git", "dist", ".archwright", "coverage", ".next", "build", "out"]);
 
 const LANG_EXT: Record<string, string> = {
   ".ts": "TypeScript",
@@ -38,31 +41,36 @@ const LANG_EXT: Record<string, string> = {
   ".php": "PHP",
 };
 
-async function walk(dir: string, root: string, out: string[]): Promise<void> {
-  let entries;
-  try {
-    entries = await fs.readdir(dir, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const e of entries) {
-    if (SKIP.has(e.name)) continue;
-    const full = path.join(dir, e.name);
-    if (e.isDirectory()) {
-      await walk(full, root, out);
-    } else if (e.isFile()) {
-      out.push(path.relative(root, full).split(path.sep).join("/"));
-    }
-  }
+const PROTECTED_BASENAMES = new Set([
+  "readme.md",
+  "contributing.md",
+  "security.md",
+  "changelog.md",
+  "code_of_conduct.md",
+  "authors.md",
+  "notice.md",
+  "license.md",
+  "governance.md",
+  "support.md",
+  "codeowners",
+]);
+const PROTECTED_PREFIXES = [".github/", "docs/archive/"];
+
+/** Community/README docs that consolidation must never move. */
+export function isProtectedDoc(rel: string): boolean {
+  const lower = rel.toLowerCase();
+  if (PROTECTED_PREFIXES.some((prefix) => lower.startsWith(prefix))) return true;
+  const base = lower.split("/").pop() ?? lower;
+  return PROTECTED_BASENAMES.has(base);
 }
 
 export async function audit(root: string): Promise<AuditReport> {
-  const files: string[] = [];
-  await walk(root, root, files);
+  const { files, truncated } = await walkRepository(root);
 
   const markdown = files.filter((f) => f.toLowerCase().endsWith(".md"));
   const canonicalDocs = markdown.filter((f) => CANONICAL.has(f));
   const otherMarkdown = markdown.filter((f) => !CANONICAL.has(f));
+  const protectedMarkdown = otherMarkdown.filter((rel) => isProtectedDoc(rel));
 
   const stackFiles = files.filter((f) =>
     [
@@ -86,7 +94,10 @@ export async function audit(root: string): Promise<AuditReport> {
   const notes: string[] = [];
   if (otherMarkdown.length > 0)
     notes.push(`${otherMarkdown.length} non-canonical markdown file(s) found; consider consolidating (docs/archive/).`);
+  if (protectedMarkdown.length > 0)
+    notes.push(`${protectedMarkdown.length} protected README/community file(s) will not be moved.`);
   if (canonicalDocs.length === 0) notes.push("No archwright documents found; this looks greenfield or unadopted.");
+  if (truncated) notes.push("Repository scan stopped at the file cap; results may be incomplete.");
 
   const prefill = await derivePrefill(root, files);
   notes.push(...prefill.notes);
@@ -96,19 +107,52 @@ export async function audit(root: string): Promise<AuditReport> {
     existingArchwright: canonicalDocs.length > 0,
     canonicalDocs,
     otherMarkdown,
+    protectedMarkdown,
     stackHints: { files: stackFiles, languages: [...languages].sort() },
     prefill,
     notes,
+    truncated,
   };
 }
 
-export async function consolidate(root: string, report: AuditReport): Promise<{ moved: string[] }> {
+export interface ConsolidateResult {
+  /** Whether files were actually moved. */
+  applied: boolean;
+  moved: string[];
+  /** Moves that would happen (empty when `apply` is true). */
+  proposed: string[];
+  /** Protected or already-archived files that were deliberately skipped. */
+  skipped: string[];
+}
+
+/**
+ * Consolidate non-canonical markdown into docs/archive/. Report-only by default;
+ * only `apply: true` moves files, and protected community docs are never moved.
+ */
+export async function consolidate(
+  root: string,
+  report: AuditReport,
+  opts: { apply?: boolean } = {},
+): Promise<ConsolidateResult> {
+  const proposed: string[] = [];
+  const skipped: string[] = [];
+  for (const rel of report.otherMarkdown) {
+    if (rel.startsWith("docs/archive/")) continue;
+    if (isProtectedDoc(rel)) {
+      skipped.push(rel);
+      continue;
+    }
+    proposed.push(rel);
+  }
+
+  if (!opts.apply) {
+    return { applied: false, moved: [], proposed, skipped };
+  }
+
   const archive = path.join(root, "docs", "archive");
   await fs.mkdir(archive, { recursive: true });
   const moved: string[] = [];
-
-  for (const rel of report.otherMarkdown) {
-    if (rel.startsWith("docs/archive/")) continue;
+  for (const rel of proposed) {
     const src = path.join(root, rel);
     const dest = path.join(archive, rel.split("/").join("__"));
     try {
@@ -119,6 +163,5 @@ export async function consolidate(root: string, report: AuditReport): Promise<{ 
     }
     moved.push(`${rel} -> docs/archive/${path.basename(dest)}`);
   }
-
-  return { moved };
+  return { applied: true, moved, proposed: [], skipped };
 }
