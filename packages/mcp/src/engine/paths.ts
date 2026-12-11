@@ -1,4 +1,4 @@
-import { AREA_IDS, AreaId, ArchwrightConfig, DocAuthority, GenerateMode } from "../types.js";
+import { AREA_IDS, AreaId, ArchwrightConfig, DocAuthority, GenerateMode, MemoryLocation } from "../types.js";
 import { normalizeMinAnswerLength, normalizeThreshold } from "./confidence.js";
 
 const DEFAULT_DOCS_DIR = "docs";
@@ -33,6 +33,15 @@ export function normalizeBackupRetention(value?: number): number {
 
 export function isGenerateMode(value: unknown): value is GenerateMode {
   return value === "suggest" || value === "diff" || value === "write";
+}
+
+export function isMemoryLocation(value: unknown): value is MemoryLocation {
+  return value === "repo" || value === "local";
+}
+
+/** Effective memory location; `repo` (committed spec) unless explicitly local. */
+export function memoryLocationFor(config: ArchwrightConfig): MemoryLocation {
+  return config.memoryLocation === "local" ? "local" : "repo";
 }
 
 /** Accept a known generate mode, otherwise fall back (default is the legacy `write`). */
@@ -122,6 +131,7 @@ export function normalizeConfig(config: ArchwrightConfig): ArchwrightConfig {
   if (out.agentsFile !== undefined) out.agentsFile = normalizeAgentsFile(out.agentsFile);
   // Drop an unknown mode rather than silently choosing a possibly-destructive default.
   if (out.generateMode !== undefined && !isGenerateMode(out.generateMode)) delete out.generateMode;
+  if (out.memoryLocation !== undefined && !isMemoryLocation(out.memoryLocation)) delete out.memoryLocation;
 
   const docPaths = normalizeDocPaths(out.docPaths);
   if (docPaths) out.docPaths = docPaths;

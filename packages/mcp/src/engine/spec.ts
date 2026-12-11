@@ -5,7 +5,7 @@ import { normalizeConfig } from "./paths.js";
 import { seedChecklist } from "./questions.js";
 
 /** Bump when the spec shape changes; `migrateSpec` upgrades older files on load. */
-export const SPEC_VERSION = 1;
+export const SPEC_VERSION = 2;
 
 export function archwrightDir(root: string): string {
   return path.join(root, ".archwright");
@@ -27,6 +27,11 @@ export function evidencePath(root: string): string {
   return path.join(archwrightDir(root), "evidence.json");
 }
 
+/** Local-only memory file (used when config `memoryLocation` is `local`). */
+export function localMemoryPath(root: string): string {
+  return path.join(archwrightDir(root), "memory.local.json");
+}
+
 export function emptySpec(): Spec {
   const areas = {} as Record<AreaId, AreaState>;
   for (const area of AREA_IDS) areas[area] = { confidence: 0, checklist: [] };
@@ -41,6 +46,7 @@ export function emptySpec(): Spec {
     areas,
     decisions: [],
     features: [],
+    memory: [],
     generatedAt: null,
     generatedHash: null,
   };
@@ -54,12 +60,18 @@ export function emptySpec(): Spec {
  * are filled in; future migrations (for example a v2 memory store) hook in here.
  */
 export function migrateSpec(spec: Spec): Spec {
+  // v1 -> v2: add the memory store. Older charters load unchanged and save as v2.
+  spec.version = SPEC_VERSION;
   if (!Array.isArray(spec.features)) spec.features = [];
   if (!Array.isArray(spec.decisions)) spec.decisions = [];
+  if (!Array.isArray(spec.memory)) spec.memory = [];
   if (spec.generatedHash === undefined) spec.generatedHash = null;
   for (const feature of spec.features) {
     if (!Array.isArray(feature.answers)) feature.answers = [];
     if (!Array.isArray(feature.decisionIds)) feature.decisionIds = [];
+  }
+  for (const entry of spec.memory) {
+    if (!Array.isArray(entry.tags)) entry.tags = [];
   }
   return spec;
 }

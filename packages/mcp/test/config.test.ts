@@ -143,10 +143,12 @@ describe("config load and save", () => {
 });
 
 describe("spec migration scaffolding", () => {
-  it("fills legacy fields on load", () => {
+  it("fills legacy fields on load and upgrades v1 to v2", () => {
     const spec = migrateSpec({ version: 1 } as never);
+    expect(spec.version).toBe(2);
     expect(spec.features).toEqual([]);
     expect(spec.decisions).toEqual([]);
+    expect(spec.memory).toEqual([]);
     expect(spec.generatedHash).toBeNull();
   });
 });
