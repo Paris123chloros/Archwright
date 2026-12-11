@@ -44,6 +44,7 @@ import type { RecallOptions } from "./engine/retrieve.js";
 import { runConformance } from "./engine/conformance.js";
 import type { ConformanceWaiverInput } from "./engine/conformance.js";
 import { enforce } from "./engine/enforce.js";
+import { aggregateCharters } from "./engine/aggregate.js";
 import type { ProgressHandler } from "./engine/scan.js";
 import { nextStep } from "./engine/next.js";
 import { buildGraph } from "./templates/docs.js";
@@ -367,6 +368,18 @@ export const TOOLS = [
           type: "boolean",
           description: "Write artifacts (default false = preview only). Existing files are backed up.",
         },
+        root: ROOT_PROP,
+      },
+    },
+  },
+  {
+    name: "archwright_overview",
+    description:
+      "Aggregate every charter under a root: confidence, open questions, decisions, features, memory, and optional artifacts.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        depth: { type: "number", description: "Maximum directory depth to search (default 4)." },
         root: ROOT_PROP,
       },
     },
@@ -697,6 +710,11 @@ export async function dispatch(
         ? (a.targets as unknown[]).filter((entry): entry is string => typeof entry === "string")
         : undefined;
       return await enforce(root, { targets, apply: Boolean(a.apply), onProgress });
+    }
+
+    case "archwright_overview": {
+      const depth = typeof a.depth === "number" ? Math.max(0, Math.min(10, Math.round(a.depth))) : undefined;
+      return await aggregateCharters(root, depth);
     }
 
     case "archwright_status": {

@@ -21,6 +21,8 @@ export * from "./engine/memory.js";
 export * from "./engine/retrieve.js";
 export * from "./engine/conformance.js";
 export * from "./engine/enforce.js";
+export * from "./engine/aggregate.js";
+export * from "./engine/import.js";
 export * from "./engine/scan.js";
 export * from "./engine/code-drift.js";
 export * from "./data/frameworks.js";

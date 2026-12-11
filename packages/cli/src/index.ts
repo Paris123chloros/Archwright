@@ -7,12 +7,14 @@ import {
   formatConformance,
   formatDoctor,
   formatEnforce,
+  formatImport,
+  formatOverview,
   listCharters,
   resolveCliRoot,
   runDoctor,
 } from "./commands.js";
 import { createReadlineIO, runWizard } from "./wizard.js";
-import { enforce, resolveRoot, runConformance } from "archwright-mcp";
+import { aggregateCharters, enforce, importCharter, resolveRoot, runConformance } from "archwright-mcp";
 
 const STARTER_AGENTS = `# Project Archwright
 
@@ -94,6 +96,10 @@ Usage:
      [--json]                                      Print the conformance report as JSON
   archwright enforce [--root <dir>] [--apply]      Emit CI adapters and guardrails (preview by default)
      [--targets <list>]                            Comma-separated targets, or all
+  archwright overview [--root <dir>]               Aggregate every charter under a root
+     [--depth <n>] [--json]                        Search depth (default 4) and JSON output
+  archwright import --from <dir> [--root <dir>]    Import a charter (preview by default)
+     [--apply]                                     Write control files; docs only when missing
   archwright list [--root <dir>]                   Find charters in a monorepo
   archwright export [--root <dir>] [--out <dir>]   Copy the generated charter to an output directory
   archwright config [--host <name>]                Print MCP config for a host
@@ -188,6 +194,32 @@ async function main(): Promise<void> {
       : undefined;
     const result = await enforce(root, { targets, apply: hasFlag(argv, "--apply") });
     console.log(formatEnforce(result));
+    return;
+  }
+
+  if (cmd === "overview") {
+    const root = resolveCliRoot(getFlag(argv, "--root"), resolveRoot());
+    const depthFlag = getFlag(argv, "--depth");
+    const depth = depthFlag !== undefined ? Number.parseInt(depthFlag, 10) : undefined;
+    const report = await aggregateCharters(
+      root,
+      depth !== undefined && Number.isFinite(depth) ? Math.max(0, Math.min(10, depth)) : undefined,
+    );
+    if (hasFlag(argv, "--json")) console.log(JSON.stringify(report, null, 2));
+    else console.log(formatOverview(report));
+    return;
+  }
+
+  if (cmd === "import") {
+    const from = getFlag(argv, "--from");
+    if (!from) {
+      console.error("archwright import requires --from <dir> (a directory containing .archwright/spec.json).");
+      process.exitCode = 1;
+      return;
+    }
+    const root = resolveCliRoot(getFlag(argv, "--root"), resolveRoot());
+    const result = await importCharter(root, { from, apply: hasFlag(argv, "--apply") });
+    console.log(formatImport(result));
     return;
   }
 

@@ -201,6 +201,12 @@ console.log("Targets:", enforcement.targets.join(", "));
 for (const artifact of enforcement.artifacts) console.log(`  [${artifact.status}] ${artifact.path}`);
 console.log("Applied:", enforcement.applied);
 
+section("12. Aggregate charters under the workspace");
+const overview = await call("archwright_overview", {});
+console.log("Charters:", overview.totals.charters);
+console.log("Totals:", JSON.stringify(overview.totals));
+for (const note of overview.notes) console.log("Note:", note);
+
 await client.close();
 await fs.rm(dir, { recursive: true, force: true });
 console.log("\nDEMO_OK");

@@ -178,6 +178,8 @@ export type DocAuthority = "external" | "managed";
 export type MemoryLocation = "repo" | "local";
 
 export interface ArchwrightConfig {
+  /** Config schema version; see CONFIG_VERSION. */
+  configVersion?: number;
   /** Confidence required before generation is allowed (50-100). Defaults to 95. */
   confidenceThreshold?: number;
   /** Minimum characters for an answer to count as resolved (1-50). Defaults to 3. */

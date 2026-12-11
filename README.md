@@ -141,6 +141,7 @@ Root detection prefers the nearest `.archwright/` or `AGENTS.md`, so a monorepo 
 | `archwright_recall` | Deterministically recall memory, decisions, features, and confirmed evidence with sources |
 | `archwright_conformance` | Deterministic repo checks; `baseline: true` accepts current debt, `waivers` record decisions |
 | `archwright_enforce` | Emit CI adapters and guardrails (preview by default; `apply=true` writes with backups; never clobbers unmanaged files) |
+| `archwright_overview` | Aggregate every charter under a root: confidence, open questions, decisions, features, memory, and optional artifacts |
 | `archwright_status` | Current spec summary + confidence + open questions |
 | `archwright_config` | Read or update config (threshold, answer length, retention, output paths, locale) |
 
@@ -250,7 +251,27 @@ npx archwright enforce --targets gitattributes  # pick specific targets
 Long scans emit best-effort MCP `notifications/progress` when the client supplies a progress token. Progress
 never changes the result of a scan, audit, conformance run, or enforce plan.
 
-Other config keys: `backupRetention` (default 10), `docsDir` (default `docs`), `agentsFile` (default `AGENTS.md`), `locale` (`en` or `es` for the question bank), `memoryLocation` (`repo` or `local`), and `conformancePacks` (extra packs to run). The config file also accepts `generateMode` (`suggest`/`diff`/`write`), `docPaths` (map an area to existing docs), and `managed` (`external` for docs Archwright must not write).
+### Monorepo overview
+
+`archwright_overview` aggregates every charter at or under a root (depth 4 by default) without writing
+anything. Aggregate confidence is the unweighted mean of each charter's overall confidence; totals for open
+questions, decisions, features, memory, and qualifications are plain sums. Each row also reports whether the
+charter has an evidence scan and a conformance baseline.
+
+```bash
+npx archwright overview                 # human-readable summary
+npx archwright overview --depth 2       # bound the search
+npx archwright overview --json          # machine-readable report
+```
+
+### Importing a charter
+
+`archwright import --from <dir>` restores a charter from another checkout or export. It previews by default.
+On `--apply`, control files (`.archwright/spec.json`, `graph.json`, `config.json`) are updated with a backup,
+while project docs are only created when missing — an existing document is reported as `skipped` and left
+alone. Re-generate with `archwright_generate` after importing to reconcile docs.
+
+Other config keys: `backupRetention` (default 10), `docsDir` (default `docs`), `agentsFile` (default `AGENTS.md`), `locale` (`en` or `es` for the question bank), `memoryLocation` (`repo` or `local`), and `conformancePacks` (extra packs to run). The config file also accepts `generateMode` (`suggest`/`diff`/`write`), `docPaths` (map an area to existing docs), and `managed` (`external` for docs Archwright must not write). The schema is versioned (`configVersion`, current `CONFIG_VERSION`); known keys are normalized on read and write while unknown keys are preserved.
 
 An item can be reopened for editing by recording it with `status: "open"`, or reset in bulk with `reset: { all: true }`, `reset: { area: "security" }`, or `reset: { ids: [...] }`.
 
@@ -277,6 +298,17 @@ A real generate backs up any changed `AGENTS.md` or `docs/*` file to `.archwrigh
 ### Drift and sync
 
 `archwright_sync` compares the spec with the files on disk and reports `missing` and `stale` charter files. It uses a content hash stored at generation time to distinguish `manualEdits` (the spec is unchanged) from `staleFromSpec` (the spec changed since generation). Run it with `apply: true` to regenerate and reconcile; existing docs are backed up first. `archwright_next` automatically recommends `sync` when drift is detected. Sync also reports code↔evidence↔fact drift (missing evidence sources and recorded facts that disagree with the repository), and `archwright_next` recommends a rescan or conformance run when it finds any.
+
+## Migrating from 0.3
+
+No spec rewrite is required. Older charters are upgraded in memory on load (`migrateSpec` fills `features`,
+`decisions`, `memory`, and `generatedHash`), and configs are normalized without injecting defaults.
+
+1. Update the packages: `npm install --save-dev archwright archwright-mcp@latest`.
+2. Run `npx archwright doctor`; it reports memory, evidence, baseline, and config-schema status.
+3. Run `npx archwright check` to see the current conformance gate. Use `--baseline` to accept existing debt.
+4. In a monorepo, run `npx archwright overview` to see every charter at once.
+5. Optionally emit guardrails with `npx archwright enforce` (preview) and `--apply` to write them.
 
 ## Generated layout
 

@@ -6,6 +6,9 @@ const DEFAULT_AGENTS_FILE = "AGENTS.md";
 const DEFAULT_BACKUP_RETENTION = 10;
 const DEFAULT_GENERATE_MODE: GenerateMode = "write";
 
+/** Stable config schema version, independent of the package version. */
+export const CONFIG_VERSION = 1;
+
 function isSafeRelative(value: string): boolean {
   if (!value) return false;
   if (value.startsWith("/") || /^[a-zA-Z]:/.test(value)) return false;
@@ -136,6 +139,9 @@ export function docPathsFor(config: ArchwrightConfig, area: AreaId): string[] {
  */
 export function normalizeConfig(config: ArchwrightConfig): ArchwrightConfig {
   const out: ArchwrightConfig = { ...config };
+  if (out.configVersion !== undefined && (!Number.isInteger(out.configVersion) || out.configVersion < 1)) {
+    delete out.configVersion;
+  }
   if (out.confidenceThreshold !== undefined) out.confidenceThreshold = normalizeThreshold(out.confidenceThreshold);
   if (out.minAnswerLength !== undefined) out.minAnswerLength = normalizeMinAnswerLength(out.minAnswerLength);
   if (out.backupRetention !== undefined) out.backupRetention = normalizeBackupRetention(out.backupRetention);
