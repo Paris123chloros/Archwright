@@ -3,7 +3,7 @@ id: ops
 reads: [governance, architecture]
 relevant_when: [deploy, ci, cd, environment, infra, monitoring, backup]
 owns_invariants: []
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # Ops

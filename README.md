@@ -129,13 +129,15 @@ Root detection prefers the nearest `.archwright/` or `AGENTS.md`, so a monorepo 
 | `archwright_propose` | Baseline architecture/security/governance proposal |
 | `archwright_apply_decisions` | Append decisions with rationale; `feature` links them to a feature |
 | `archwright_generate` | Write docs + graph; `mode=suggest/diff` previews without writing, `write` (default) writes; refuses below the threshold unless force+ack; edits are backed up |
-| `archwright_context` | Minimal read set for a task (context router); pass `areas` to force nodes |
+| `archwright_context` | Minimal read set + recall for a task (context router); pass `areas` to force nodes |
 | `archwright_feature` | Intake a feature: route areas, surface guardrails + questions, store answers/status, record it |
 | `archwright_sync` | Detect drift between the spec and generated charter; `apply=true` regenerates |
 | `archwright_validate` | Graph integrity: reachability, orphans, front-matter, node cap |
 | `archwright_audit` | Scan for docs, stack, and sprawl; `consolidate` proposes moves (report-only unless `apply=true`, and never moves README/community docs); `prefill` applies suggestions |
 | `archwright_scan` | Mine the repo for deterministic evidence and mark open questions with sourced suggestions |
 | `archwright_confirm` | Accept, edit, or reject suggested answers; only confirmed answers count toward confidence |
+| `archwright_remember` | Record durable memory (facts, rules, gotchas, incidents, qualifications, WIP); redacted and deduplicated |
+| `archwright_recall` | Deterministically recall memory, decisions, features, and confirmed evidence with sources |
 | `archwright_status` | Current spec summary + confidence + open questions |
 | `archwright_config` | Read or update config (threshold, answer length, retention, output paths, locale) |
 
@@ -183,7 +185,25 @@ The threshold is configurable via `archwright_config` (stored in `.archwright/co
 
 `archwright_scan` reads manifests, CI configs, `CODEOWNERS`, schemas/migrations, `.env.example`, auth/observability dependencies, Docker/Kubernetes/Terraform, and ADR files, then marks open questions with `status: "suggested"` and a `source`. Suggested answers do **not** count toward confidence until you confirm them with `archwright_confirm` (`accept`, `edit`, or `reject`). `archwright_confidence` reports `evidenceCoverage` separately from the confidence gate. `archwright_next` points at `archwright_scan` when a repository has signals but no evidence yet, and at `archwright_confirm` while suggestions are pending. `archwright_scan` also returns ADR `decisionCandidates` you can record with `archwright_apply_decisions`.
 
-Other config keys: `backupRetention` (default 10), `docsDir` (default `docs`), `agentsFile` (default `AGENTS.md`), and `locale` (`en` or `es` for the question bank). The config file also accepts `generateMode` (`suggest`/`diff`/`write`), `docPaths` (map an area to existing docs), and `managed` (`external` for docs Archwright must not write).
+### Memory and recall
+
+`archwright_remember` stores durable context as memory entries: `fact`, `rule`, `gotcha`, `incident`,
+`qualification`, `wip`, `decision`, or `feature`, each with optional `tags`, an `area`, a `fileAnchor`, and a
+`source`. Entries are deduplicated by normalized text, a `supersedes` id hides the entry it replaces, and
+obvious secrets (API keys, tokens, credentials) are redacted before anything is written.
+
+`archwright_recall` ranks memory, recorded decisions, features, and confirmed evidence with a deterministic
+lexical score: query-token overlap (using the context router's synonyms and stems), tag matches, a
+`fileAnchor` prefix boost, an exact-phrase boost, and a small recency nudge. There are no embeddings and no
+model calls. `archwright_context` returns the same entries as `recall` plus `citations`, alongside
+`instructions.always` and `instructions.read`.
+
+Memory lives in `.archwright/spec.json` by default (`memoryLocation: "repo"`). Set
+`memoryLocation: "local"` with `archwright_config` to keep it in `.archwright/memory.local.json` instead; add
+that file to `.gitignore` to keep it out of version control. Memory is excluded from the generation hash, so
+recording a fact does not make the generated charter look stale.
+
+Other config keys: `backupRetention` (default 10), `docsDir` (default `docs`), `agentsFile` (default `AGENTS.md`), `locale` (`en` or `es` for the question bank), and `memoryLocation` (`repo` or `local`). The config file also accepts `generateMode` (`suggest`/`diff`/`write`), `docPaths` (map an area to existing docs), and `managed` (`external` for docs Archwright must not write).
 
 An item can be reopened for editing by recording it with `status: "open"`, or reset in bulk with `reset: { all: true }`, `reset: { area: "security" }`, or `reset: { ids: [...] }`.
 
@@ -218,7 +238,8 @@ AGENTS.md
 docs/{product,architecture,security,governance,data,ops,decisions}.md
 .archwright/spec.json   # includes recorded features
 .archwright/graph.json
-.archwright/config.json # optional (e.g. confidenceThreshold)
+.archwright/config.json # optional (e.g. confidenceThreshold, memoryLocation)
+.archwright/memory.local.json # only when memoryLocation is local (gitignore it)
 .archwright/backups/    # prior AGENTS.md/docs before overwrite
 docs/archive/        # old md files moved here during adoption
 ```
