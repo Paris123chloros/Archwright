@@ -165,6 +165,7 @@ export function propose(spec: Spec): Proposal {
   const data: string[] = [
     "Define the core entities and their relationships up front.",
     "Use migrations for all schema changes; never edit production schemas by hand.",
+    "Record qualification state (implemented, tested, deployed, gated) as durable memory so recall can surface it.",
   ];
   if (mentionsSensitive(spec)) {
     data.push("Classify personal/sensitive fields, minimize collection, and encrypt them at rest.");
@@ -174,6 +175,7 @@ export function propose(spec: Spec): Proposal {
   const ops: string[] = [
     "Provide local development via a single documented command.",
     "Automate build, test, and deploy in CI.",
+    "Gate merges on the deterministic conformance check; emit CI adapters with archwright_enforce.",
     "Add structured logging and basic health/error monitoring before launch.",
     "Set up automated backups and test a restore.",
   ];

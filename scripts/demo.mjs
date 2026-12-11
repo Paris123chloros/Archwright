@@ -195,6 +195,12 @@ console.log("Archetypes:", conformance.archetypes);
 console.log("Summary:", conformance.summary);
 console.log("Passed:", conformance.ok);
 
+section("11. Preview enforcement artifacts");
+const enforcement = await call("archwright_enforce", {});
+console.log("Targets:", enforcement.targets.join(", "));
+for (const artifact of enforcement.artifacts) console.log(`  [${artifact.status}] ${artifact.path}`);
+console.log("Applied:", enforcement.applied);
+
 await client.close();
 await fs.rm(dir, { recursive: true, force: true });
 console.log("\nDEMO_OK");

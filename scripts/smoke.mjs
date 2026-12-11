@@ -51,6 +51,21 @@ const conformance = await client.callTool({ name: "archwright_conformance", argu
 const conformanceData = JSON.parse(conformance.content?.[0]?.text ?? "{}");
 console.log("CONFORMANCE_OK:", typeof conformanceData.ok === "boolean");
 
+const enforce = await client.callTool({ name: "archwright_enforce", arguments: {} });
+const enforceData = JSON.parse(enforce.content?.[0]?.text ?? "{}");
+console.log("ENFORCE_OK:", enforceData.applied === false && Array.isArray(enforceData.artifacts));
+
+const resources = await client.listResources();
+const uris = new Set(resources.resources.map((resource) => resource.uri));
+const wanted = ["archwright://memory", "archwright://conformance", "archwright://evidence"];
+console.log(
+  "RESOURCES_OK:",
+  wanted.every((uri) => uris.has(uri)),
+);
+
+const memory = await client.readResource({ uri: "archwright://memory" });
+console.log("MEMORY_RESOURCE_OK:", (memory.contents?.[0]?.text ?? "").includes("ledger"));
+
 await client.close();
 await rm(dir, { recursive: true, force: true });
 console.log("SMOKE_OK");

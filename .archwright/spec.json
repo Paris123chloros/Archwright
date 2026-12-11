@@ -149,7 +149,7 @@
           "id": "arch-integrations",
           "q": "What external services or integrations are required (payments, auth, email, storage, AI)?",
           "status": "answered",
-          "answer": "MCP hosts (Claude Code, Codex, Cursor, Gemini, Zed); no network calls at runtime."
+          "answer": "MCP hosts (Claude Code, Codex, Cursor, Gemini, Zed); no network calls at runtime. archwright_enforce emits CI adapters and guardrail configs on demand."
         }
       ]
     },
@@ -172,7 +172,7 @@
           "id": "sec-threats",
           "q": "What are the biggest security risks or assets to protect?",
           "status": "answered",
-          "answer": "Path traversal and unintended file writes; protect project files and backups."
+          "answer": "Path traversal, unintended file writes, and clobbering unmanaged config files; protect project files, backups, and generated artifacts."
         },
         {
           "id": "sec-secrets",
@@ -230,7 +230,7 @@
           "id": "ops-cicd",
           "q": "How should code get deployed (platform, CI/CD tooling)?",
           "status": "answered",
-          "answer": "GitHub Actions on Node 18, 20, and 22."
+          "answer": "GitHub Actions on Node 18, 20, and 22; archwright_enforce can emit adapters for GitHub Actions, GitLab CI, CircleCI, and Jenkins."
         },
         {
           "id": "ops-backup",
@@ -332,10 +332,45 @@
       "area": "security",
       "what": "Conformance fails on committed env files and high-confidence secret patterns.",
       "why": "Stop credentials from reaching the repository before they are shipped."
+    },
+    {
+      "id": "D14",
+      "date": "2026-12-11",
+      "area": "architecture",
+      "what": "Enforcement is suggest-first: archwright_enforce previews artifacts and only writes with apply=true, backing up before overwrite.",
+      "why": "Keep adoption non-destructive while making the charter enforceable."
+    },
+    {
+      "id": "D15",
+      "date": "2026-12-11",
+      "area": "governance",
+      "what": "CI adapters and guardrail configs are emitted as Archwright-owned files or snippets; shared CI files and unmanaged paths are never clobbered.",
+      "why": "Avoid fighting a project's existing pipeline while still shipping a gate."
+    },
+    {
+      "id": "D16",
+      "date": "2026-12-11",
+      "area": "data",
+      "what": "Qualification memory surfaces in recall as a deterministic ledger grouped by status; superseded entries stay hidden.",
+      "why": "Make qualification state visible to agents without adding a model or a second store."
+    },
+    {
+      "id": "D17",
+      "date": "2026-12-11",
+      "area": "ops",
+      "what": "Progress notifications are best-effort for scan, audit, conformance, and enforce, and never affect results.",
+      "why": "Keep long deterministic scans responsive without coupling correctness to the transport."
+    },
+    {
+      "id": "D18",
+      "date": "2026-12-11",
+      "area": "ops",
+      "what": "Enforce can emit a .gitattributes line-ending policy and never overwrites an existing one without the Archwright marker.",
+      "why": "Stop cross-platform CRLF churn without taking ownership of user config."
     }
   ],
   "features": [],
   "memory": [],
-  "generatedAt": "2026-12-11T15:56:32.135Z",
-  "generatedHash": "05b3b18e0148264e2023540c2a8c57f67298848c5ccc2f0ba7730e20a03e3adb"
+  "generatedAt": "2026-12-11T16:13:41.815Z",
+  "generatedHash": "f56fd2e0d4b0229b120c9e1a595aed19e0cef8d09e50859bad2f341f74fe3375"
 }

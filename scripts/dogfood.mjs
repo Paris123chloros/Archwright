@@ -35,12 +35,14 @@ const answers = {
   "arch-type": "An MCP server plus a CLI, distributed as Node.js packages.",
   "arch-stack":
     "TypeScript, Node.js >= 18, @modelcontextprotocol/sdk, Prettier, Vitest; deterministic lexical retrieval and a conformance check registry with no embeddings.",
-  "arch-integrations": "MCP hosts (Claude Code, Codex, Cursor, Gemini, Zed); no network calls at runtime.",
+  "arch-integrations":
+    "MCP hosts (Claude Code, Codex, Cursor, Gemini, Zed); no network calls at runtime. archwright_enforce emits CI adapters and guardrail configs on demand.",
   "arch-scale": "Local, low-resource usage; generation is bounded by the file count.",
   "arch-team": "Small open-source team with one approving review and CI gates.",
   "sec-auth": "No server authentication; the MCP host controls access and the CLI runs locally.",
   "sec-compliance": "Dependency hygiene and license compliance; no regulated personal data.",
-  "sec-threats": "Path traversal and unintended file writes; protect project files and backups.",
+  "sec-threats":
+    "Path traversal, unintended file writes, and clobbering unmanaged config files; protect project files, backups, and generated artifacts.",
   "sec-secrets":
     "No secrets are stored; agents supply their own credentials, and memory redacts obvious secrets on write.",
   "sec-monitoring": "Validation output and CI logs; no runtime telemetry.",
@@ -49,7 +51,8 @@ const answers = {
   "gov-testing": "Build, type-check, unit/integration tests, smoke, and demo must pass in CI.",
   "gov-docs": "README, CHANGELOG, SECURITY, playbooks, and the generated charter stay current.",
   "ops-env": "Local development, GitHub Actions CI, and npm publishing.",
-  "ops-cicd": "GitHub Actions on Node 18, 20, and 22.",
+  "ops-cicd":
+    "GitHub Actions on Node 18, 20, and 22; archwright_enforce can emit adapters for GitHub Actions, GitLab CI, CircleCI, and Jenkins.",
   "ops-observability": "CI logs, validation results, and doctor output; no runtime telemetry.",
   "ops-backup": "Generated docs are backed up under .archwright/backups with retention pruning.",
 };
@@ -149,6 +152,31 @@ const decisions = [
     area: "security",
     what: "Conformance fails on committed env files and high-confidence secret patterns.",
     why: "Stop credentials from reaching the repository before they are shipped.",
+  },
+  {
+    area: "architecture",
+    what: "Enforcement is suggest-first: archwright_enforce previews artifacts and only writes with apply=true, backing up before overwrite.",
+    why: "Keep adoption non-destructive while making the charter enforceable.",
+  },
+  {
+    area: "governance",
+    what: "CI adapters and guardrail configs are emitted as Archwright-owned files or snippets; shared CI files and unmanaged paths are never clobbered.",
+    why: "Avoid fighting a project's existing pipeline while still shipping a gate.",
+  },
+  {
+    area: "data",
+    what: "Qualification memory surfaces in recall as a deterministic ledger grouped by status; superseded entries stay hidden.",
+    why: "Make qualification state visible to agents without adding a model or a second store.",
+  },
+  {
+    area: "ops",
+    what: "Progress notifications are best-effort for scan, audit, conformance, and enforce, and never affect results.",
+    why: "Keep long deterministic scans responsive without coupling correctness to the transport.",
+  },
+  {
+    area: "ops",
+    what: "Enforce can emit a .gitattributes line-ending policy and never overwrites an existing one without the Archwright marker.",
+    why: "Stop cross-platform CRLF churn without taking ownership of user config.",
   },
 ];
 

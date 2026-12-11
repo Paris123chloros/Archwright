@@ -4,6 +4,7 @@ import { AreaId, Decision, Spec } from "../types.js";
 import { appendDecisions, DecisionInput } from "./decisions.js";
 import { conformanceBaselinePath, loadConfig, loadSpec, saveSpec } from "./spec.js";
 import { walkRepository } from "./scan.js";
+import type { ProgressHandler } from "./scan.js";
 import { detectRepoFacts, readRepoFile } from "./checks/facts.js";
 import { selectChecks, ConformanceCheck, CheckOutcome, RepoFacts } from "./checks/index.js";
 import { CheckSeverity } from "./checks/types.js";
@@ -58,6 +59,8 @@ export interface RunConformanceOptions {
   baseline?: boolean;
   /** Record waiver decisions before running. */
   waivers?: ConformanceWaiverInput[];
+  /** Optional progress callback for long scans and check batches. */
+  onProgress?: ProgressHandler;
 }
 
 interface BaselineFile {
@@ -130,7 +133,7 @@ async function writeBaseline(root: string, results: ConformanceResult[]): Promis
  * hiding new failures.
  */
 export async function runConformance(root: string, opts: RunConformanceOptions = {}): Promise<ConformanceReport> {
-  const { files, truncated } = await walkRepository(root);
+  const { files, truncated } = await walkRepository(root, { onProgress: opts.onProgress });
   const sorted = [...files].sort();
   const facts = await detectRepoFacts(root, sorted, truncated);
   const spec = await loadSpec(root);
@@ -175,6 +178,19 @@ export async function runConformance(root: string, opts: RunConformanceOptions =
       message: status === "waived" ? `${outcome.message} (waived: ${waiver})` : outcome.message,
       ...(outcome.evidence ? { evidence: outcome.evidence } : {}),
     });
+
+    if (opts.onProgress) {
+      try {
+        opts.onProgress({
+          stage: "checks",
+          progress: results.length,
+          total: checks.length,
+          message: `Ran ${results.length}/${checks.length} conformance checks.`,
+        });
+      } catch {
+        // Progress reporting must not affect the result.
+      }
+    }
   }
 
   const baselineFile = conformanceBaselinePath(root);

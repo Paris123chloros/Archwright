@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { emptySpec, generate, loadSpec, runConformance, saveSpec } from "archwright-mcp";
+import { emptySpec, enforce, generate, loadSpec, runConformance, saveSpec } from "archwright-mcp";
 import type { AreaId } from "archwright-mcp";
 import {
   buildStatus,
   exportCharter,
   formatConformance,
   formatDoctor,
+  formatEnforce,
   listCharters,
   runDoctor,
 } from "../src/commands.js";
@@ -100,6 +101,20 @@ describe("cli conformance", () => {
     const text = formatConformance(report);
     expect(text).toContain("[!!] secret-scan");
     expect(text).toContain("Conformance failed.");
+
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+});
+
+describe("cli enforce", () => {
+  it("formats a preview without writing", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "archwright-cli-enforce-"));
+
+    const result = await enforce(dir);
+    const text = formatEnforce(result);
+    expect(text).toContain("[create] scripts/archwright-check.mjs");
+    expect(text).toContain("Preview only");
+    await expect(fs.access(path.join(dir, "scripts", "archwright-check.mjs"))).rejects.toBeTruthy();
 
     await fs.rm(dir, { recursive: true, force: true });
   });

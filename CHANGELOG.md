@@ -43,6 +43,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `archwright check` CLI with `--baseline` and `--json`.
 - `archwright_sync` and `archwright_next` report code↔evidence↔fact drift (missing evidence
   sources and recorded facts that disagree with the repository).
+- `archwright_enforce` and `archwright enforce`: suggest-first CI adapters for GitHub Actions, GitLab CI,
+  CircleCI, and Jenkins, plus pre-commit, CODEOWNERS, dependency-cruiser, semgrep, and `.gitattributes`
+  artifacts. Unmanaged files are reported as `manual` and never overwritten; writes are backed up.
+- MCP resources `archwright://memory`, `archwright://conformance`, and `archwright://evidence`.
+- Best-effort MCP progress notifications for scan, audit, conformance, and enforce when the client
+  supplies a progress token.
+- Qualification ledger in `archwright_recall` (`ledger`) grouped into qualified, gated, and pending rows.
 
 ### Changed
 
@@ -63,6 +70,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `archwright_status` reports the memory count and location.
 - Only error-severity conformance checks fail the gate; warnings are advisory.
 - `archwright_sync` now includes code↔evidence↔fact drift alongside spec↔doc drift.
+- `walkRepository` accepts an `onProgress` handler; a failing progress callback never affects a scan.
+- Conformance, audit, and evidence scans pass progress through to `walkRepository`.
+- The generated data and ops proposals mention qualification memory and the conformance gate.
 
 ## [0.3.0] - 2026-12-09
 

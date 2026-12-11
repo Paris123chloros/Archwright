@@ -13,7 +13,7 @@ import {
   validate,
 } from "archwright-mcp";
 
-import type { ArchwrightConfig, ConformanceReport } from "archwright-mcp";
+import type { ArchwrightConfig, ConformanceReport, EnforceResult } from "archwright-mcp";
 
 export async function buildStatus(root: string): Promise<string> {
   const spec = await loadSpec(root);
@@ -166,6 +166,28 @@ export function formatConformance(report: ConformanceReport): string {
 
   lines.push("", `Summary: ${report.summary}`);
   lines.push(report.ok ? "Conformance passed." : "Conformance failed.");
+  return lines.join("\n");
+}
+
+export function formatEnforce(result: EnforceResult): string {
+  const lines = [`Archwright enforce — ${result.root}`, "", `Targets: ${result.targets.join(", ")}`, ""];
+  for (const artifact of result.artifacts) {
+    const tag =
+      artifact.status === "create"
+        ? "[create]"
+        : artifact.status === "update"
+          ? "[update]"
+          : artifact.status === "unchanged"
+            ? "[same]"
+            : "[manual]";
+    lines.push(`${tag} ${artifact.path} — ${artifact.title}`);
+    if (artifact.note) lines.push(`      ${artifact.note}`);
+  }
+  const written = result.artifacts.filter((a) => a.status === "create" || a.status === "update").length;
+  lines.push("");
+  lines.push(result.applied ? `Wrote ${written} file(s).` : "Preview only; re-run with --apply to write.");
+  if (result.backups.length > 0) lines.push(`Backed up ${result.backups.length} file(s).`);
+  for (const note of result.notes) lines.push(`Note: ${note}`);
   return lines.join("\n");
 }
 
