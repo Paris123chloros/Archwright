@@ -22,7 +22,7 @@ import {
   ResetOptions,
   Spec,
 } from "./types.js";
-import { emptySpec, graphPath, loadConfig, loadSpec, saveConfig, saveSpec } from "./engine/spec.js";
+import { emptySpec, evidencePath, graphPath, loadConfig, loadSpec, saveConfig, saveSpec } from "./engine/spec.js";
 import { computeConfidence, normalizeMinAnswerLength, normalizeThreshold } from "./engine/confidence.js";
 import { applyAnswers, resetAnswers, seedChecklist, selectQuestions } from "./engine/questions.js";
 import { propose } from "./engine/propose.js";
@@ -39,10 +39,12 @@ import { applySuggestions, confirmSuggestions, scanEvidence } from "./engine/evi
 import type { Confirmation } from "./engine/evidence.js";
 import { MEMORY_KINDS, loadAllMemory, loadLocalMemory, recordMemory, saveLocalMemory } from "./engine/memory.js";
 import type { MemoryEntryInput } from "./engine/memory.js";
-import { buildMemoryIndex, citationsFor, retrieve } from "./engine/retrieve.js";
+import { buildMemoryIndex, citationsFor, qualificationLedger, retrieve } from "./engine/retrieve.js";
 import type { RecallOptions } from "./engine/retrieve.js";
 import { runConformance } from "./engine/conformance.js";
 import type { ConformanceWaiverInput } from "./engine/conformance.js";
+import { enforce } from "./engine/enforce.js";
+import type { ProgressHandler } from "./engine/scan.js";
 import { nextStep } from "./engine/next.js";
 import { buildGraph } from "./templates/docs.js";
 import { ADOPT_PLAYBOOK, FEATURE_PLAYBOOK, INIT_PLAYBOOK } from "./data/playbooks.js";
@@ -349,6 +351,27 @@ export const TOOLS = [
     },
   },
   {
+    name: "archwright_enforce",
+    description:
+      "Emit CI adapters and guardrails (preview by default; apply=true writes with backups). Never overwrites unmanaged files.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        targets: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "check-script, github-actions, gitlab-ci, circleci, jenkins, pre-commit, codeowners, dependency-cruiser, semgrep, gitattributes, or all. Omit for applicable defaults.",
+        },
+        apply: {
+          type: "boolean",
+          description: "Write artifacts (default false = preview only). Existing files are backed up.",
+        },
+        root: ROOT_PROP,
+      },
+    },
+  },
+  {
     name: "archwright_status",
     description: "Current spec summary + confidence + open questions.",
     inputSchema: { type: "object", properties: { root: ROOT_PROP } },
@@ -391,6 +414,9 @@ export const RESOURCES = [
   { uri: "archwright://playbook/feature", name: "Feature intake playbook", mimeType: "text/markdown" },
   { uri: "archwright://spec", name: "Current spec", mimeType: "application/json" },
   { uri: "archwright://graph", name: "Context graph", mimeType: "application/json" },
+  { uri: "archwright://memory", name: "Memory and qualification ledger", mimeType: "application/json" },
+  { uri: "archwright://conformance", name: "Conformance report", mimeType: "application/json" },
+  { uri: "archwright://evidence", name: "Latest evidence scan", mimeType: "application/json" },
 ];
 
 export const PROMPTS = [
@@ -413,7 +439,11 @@ async function requireSpec(root: string): Promise<Spec> {
   return spec;
 }
 
-export async function dispatch(name: string, args: Record<string, unknown>): Promise<unknown> {
+export async function dispatch(
+  name: string,
+  args: Record<string, unknown>,
+  onProgress?: ProgressHandler,
+): Promise<unknown> {
   const a = args as any;
   const root = resolveRoot(typeof a.root === "string" ? a.root : undefined);
 
@@ -425,7 +455,7 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
       if (!spec) spec = emptySpec();
       const config = await loadConfig(root);
       if (mode === "adopt") {
-        const report = await audit(root);
+        const report = await audit(root, { onProgress });
         const prefillApplied = applyPrefill(spec, report.prefill);
         seedChecklist(spec, config.locale);
         await saveSpec(root, spec);
@@ -568,7 +598,7 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
     }
 
     case "archwright_audit": {
-      const report = await audit(root);
+      const report = await audit(root, { onProgress });
       const consolidated = a.consolidate ? await consolidate(root, report, { apply: Boolean(a.apply) }) : null;
       let prefillApplied: { fields: string[]; answers: string[] } | null = null;
       if (a.prefill) {
@@ -587,7 +617,7 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
 
     case "archwright_scan": {
       const spec = await requireSpec(root);
-      const result = await scanEvidence(root);
+      const result = await scanEvidence(root, { onProgress });
       const applied = applySuggestions(spec, result.suggestions);
       const config = await loadConfig(root);
       const confidence = computeConfidence(spec, config.confidenceThreshold, config.minAnswerLength);
@@ -650,7 +680,7 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
       };
       const memory = await loadAllMemory(root, spec, config);
       const hits = retrieve(buildMemoryIndex(spec, memory), query, opts);
-      return { root, query, hits, citations: citationsFor(hits) };
+      return { root, query, hits, citations: citationsFor(hits), ledger: qualificationLedger(memory) };
     }
 
     case "archwright_conformance": {
@@ -658,7 +688,15 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
       return await runConformance(root, {
         baseline: Boolean(a.baseline),
         ...(waivers && waivers.length > 0 ? { waivers } : {}),
+        onProgress,
       });
+    }
+
+    case "archwright_enforce": {
+      const targets = Array.isArray(a.targets)
+        ? (a.targets as unknown[]).filter((entry): entry is string => typeof entry === "string")
+        : undefined;
+      return await enforce(root, { targets, apply: Boolean(a.apply), onProgress });
     }
 
     case "archwright_status": {
@@ -677,6 +715,7 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
         decisions: spec.decisions.length,
         features: (spec.features ?? []).length,
         memory: memory.length,
+        qualifications: qualificationLedger(memory).total,
         memoryLocation: memoryLocationFor(config),
         generatedAt: spec.generatedAt,
       };
@@ -783,11 +822,30 @@ async function main(): Promise<void> {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
 
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     const { name } = request.params;
     const args = (request.params.arguments ?? {}) as Record<string, unknown>;
+    const progressToken = (request.params as { _meta?: { progressToken?: string | number } })._meta?.progressToken;
+    const onProgress: ProgressHandler | undefined =
+      progressToken === undefined
+        ? undefined
+        : (info) => {
+            void Promise.resolve(
+              extra.sendNotification({
+                method: "notifications/progress",
+                params: {
+                  progressToken,
+                  progress: info.progress,
+                  ...(info.total !== undefined ? { total: info.total } : {}),
+                  message: info.message,
+                },
+              }),
+            ).catch(() => {
+              // Progress is best-effort; never fail the tool call over a notification.
+            });
+          };
     try {
-      const result = await dispatch(name, args);
+      const result = await dispatch(name, args, onProgress);
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -827,10 +885,34 @@ async function main(): Promise<void> {
       } catch {
         text = JSON.stringify(buildGraph(), null, 2);
       }
+    } else if (uri === "archwright://memory") {
+      const spec = await loadSpec(root);
+      if (!spec) {
+        text = JSON.stringify({ memory: [], ledger: qualificationLedger([]) }, null, 2);
+      } else {
+        const config = await loadConfig(root);
+        const memory = await loadAllMemory(root, spec, config);
+        text = JSON.stringify({ memory, ledger: qualificationLedger(memory) }, null, 2);
+      }
+    } else if (uri === "archwright://conformance") {
+      text = JSON.stringify(await runConformance(root), null, 2);
+    } else if (uri === "archwright://evidence") {
+      try {
+        text = await fs.readFile(evidencePath(root), "utf8");
+      } catch {
+        text = JSON.stringify({ suggestions: [], decisionCandidates: [], facts: null }, null, 2);
+      }
     } else {
       throw new Error(`Unknown resource: ${uri}`);
     }
-    const mimeType = uri === "archwright://spec" || uri === "archwright://graph" ? "application/json" : "text/markdown";
+    const isJson = [
+      "archwright://spec",
+      "archwright://graph",
+      "archwright://memory",
+      "archwright://conformance",
+      "archwright://evidence",
+    ].includes(uri);
+    const mimeType = isJson ? "application/json" : "text/markdown";
     return { contents: [{ uri, mimeType, text }] };
   });
 

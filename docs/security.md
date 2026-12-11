@@ -12,7 +12,7 @@ updated: 2026-12-11
 
 - **How will users authenticate and what roles/permissions exist?** No server authentication; the MCP host controls access and the CLI runs locally.
 - **Which compliance regimes apply (PCI-DSS, HIPAA, GDPR, SOC 2, ISO 27001, none)?** Dependency hygiene and license compliance; no regulated personal data.
-- **What are the biggest security risks or assets to protect?** Path traversal and unintended file writes; protect project files and backups.
+- **What are the biggest security risks or assets to protect?** Path traversal, unintended file writes, and clobbering unmanaged config files; protect project files, backups, and generated artifacts.
 - **How should secrets and API keys be managed?** No secrets are stored; agents supply their own credentials, and memory redacts obvious secrets on write.
 - **What logging, auditing, or monitoring is required?** Validation output and CI logs; no runtime telemetry.
 

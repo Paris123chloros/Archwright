@@ -163,6 +163,30 @@ export function retrieve(entries: MemoryEntry[], query: string, opts: RecallOpti
   return hits.slice(0, limit);
 }
 
+/**
+ * Active qualification entries grouped by status. Superseded entries are ignored,
+ * and rows sort by date (newest first) then id so the ledger is deterministic.
+ */
+export interface QualificationLedger {
+  qualified: MemoryEntry[];
+  gated: MemoryEntry[];
+  pending: MemoryEntry[];
+  total: number;
+}
+
+export function qualificationLedger(entries: MemoryEntry[]): QualificationLedger {
+  const active = activeEntries(entries)
+    .filter((entry) => entry.kind === "qualification")
+    .sort((a, b) => {
+      if (a.date !== b.date) return b.date.localeCompare(a.date);
+      return a.id.localeCompare(b.id);
+    });
+  const qualified = active.filter((entry) => entry.status === "qualified");
+  const gated = active.filter((entry) => entry.status === "gated");
+  const pending = active.filter((entry) => entry.status !== "qualified" && entry.status !== "gated");
+  return { qualified, gated, pending, total: active.length };
+}
+
 /** Stable citation list for a set of recall hits, deduplicated by id and source. */
 export function citationsFor(hits: RecallHit[]): Citation[] {
   const seen = new Set<string>();

@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { derivePrefill, Prefill } from "./prefill.js";
 import { walkRepository } from "./scan.js";
+import type { ProgressHandler } from "./scan.js";
 
 export interface AuditReport {
   root: string;
@@ -64,8 +65,8 @@ export function isProtectedDoc(rel: string): boolean {
   return PROTECTED_BASENAMES.has(base);
 }
 
-export async function audit(root: string): Promise<AuditReport> {
-  const { files, truncated } = await walkRepository(root);
+export async function audit(root: string, opts: { onProgress?: ProgressHandler } = {}): Promise<AuditReport> {
+  const { files, truncated } = await walkRepository(root, { onProgress: opts.onProgress });
 
   const markdown = files.filter((f) => f.toLowerCase().endsWith(".md"));
   const canonicalDocs = markdown.filter((f) => CANONICAL.has(f));

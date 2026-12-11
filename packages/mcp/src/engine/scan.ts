@@ -26,9 +26,22 @@ const ALWAYS_SKIP_DIRS = new Set([
 const DEFAULT_MAX_FILES = 200_000;
 const IGNORE_FILES = [".gitignore", ".dockerignore"];
 
+export interface ProgressInfo {
+  stage: "scan" | "checks" | "writing";
+  /** Work completed so far (files scanned or checks run). */
+  progress: number;
+  /** Expected total when known; scans discover files as they go. */
+  total?: number;
+  message: string;
+}
+
+export type ProgressHandler = (info: ProgressInfo) => void;
+
 export interface WalkOptions {
   /** Stop after this many files and mark the result truncated. */
   maxFiles?: number;
+  /** Optional progress callback; throttled to keep notifications bounded. */
+  onProgress?: ProgressHandler;
 }
 
 export interface WalkResult {
@@ -138,6 +151,15 @@ export async function walkRepository(root: string, opts: WalkOptions = {}): Prom
   const files: string[] = [];
   let truncated = false;
 
+  const report = (): void => {
+    if (!opts.onProgress) return;
+    try {
+      opts.onProgress({ stage: "scan", progress: files.length, message: `Scanned ${files.length} file(s).` });
+    } catch {
+      // A failing progress handler must never break the scan.
+    }
+  };
+
   async function walk(dir: string): Promise<void> {
     if (truncated) return;
     let entries;
@@ -157,6 +179,7 @@ export async function walkRepository(root: string, opts: WalkOptions = {}): Prom
       } else if (entry.isFile()) {
         if (isIgnored(rel, false, patterns)) continue;
         files.push(rel);
+        if (files.length % 250 === 0) report();
         if (files.length >= maxFiles) {
           truncated = true;
           return;
@@ -166,5 +189,6 @@ export async function walkRepository(root: string, opts: WalkOptions = {}): Prom
   }
 
   await walk(root);
+  report();
   return { files, truncated };
 }

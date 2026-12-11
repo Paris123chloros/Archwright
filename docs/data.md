@@ -19,3 +19,4 @@ updated: 2026-12-11
 
 - Define the core entities and their relationships up front.
 - Use migrations for all schema changes; never edit production schemas by hand.
+- Record qualification state (implemented, tested, deployed, gated) as durable memory so recall can surface it.

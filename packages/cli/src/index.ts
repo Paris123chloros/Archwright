@@ -6,12 +6,13 @@ import {
   exportCharter,
   formatConformance,
   formatDoctor,
+  formatEnforce,
   listCharters,
   resolveCliRoot,
   runDoctor,
 } from "./commands.js";
 import { createReadlineIO, runWizard } from "./wizard.js";
-import { resolveRoot, runConformance } from "archwright-mcp";
+import { enforce, resolveRoot, runConformance } from "archwright-mcp";
 
 const STARTER_AGENTS = `# Project Archwright
 
@@ -91,6 +92,8 @@ Usage:
   archwright doctor [--root <dir>]                 Check the spec, graph, config, and generated docs
   archwright check [--root <dir>] [--baseline]     Run deterministic conformance checks
      [--json]                                      Print the conformance report as JSON
+  archwright enforce [--root <dir>] [--apply]      Emit CI adapters and guardrails (preview by default)
+     [--targets <list>]                            Comma-separated targets, or all
   archwright list [--root <dir>]                   Find charters in a monorepo
   archwright export [--root <dir>] [--out <dir>]   Copy the generated charter to an output directory
   archwright config [--host <name>]                Print MCP config for a host
@@ -171,6 +174,20 @@ async function main(): Promise<void> {
     if (hasFlag(argv, "--json")) console.log(JSON.stringify(report, null, 2));
     else console.log(formatConformance(report));
     if (!report.ok) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "enforce") {
+    const root = resolveCliRoot(getFlag(argv, "--root"), resolveRoot());
+    const rawTargets = getFlag(argv, "--targets");
+    const targets = rawTargets
+      ? rawTargets
+          .split(",")
+          .map((entry) => entry.trim())
+          .filter((entry) => entry.length > 0)
+      : undefined;
+    const result = await enforce(root, { targets, apply: hasFlag(argv, "--apply") });
+    console.log(formatEnforce(result));
     return;
   }
 
