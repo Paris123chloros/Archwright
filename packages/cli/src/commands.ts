@@ -13,7 +13,7 @@ import {
   validate,
 } from "archwright-mcp";
 
-import type { ArchwrightConfig } from "archwright-mcp";
+import type { ArchwrightConfig, ConformanceReport } from "archwright-mcp";
 
 export async function buildStatus(root: string): Promise<string> {
   const spec = await loadSpec(root);
@@ -140,6 +140,33 @@ export function formatDoctor(result: DoctorResult): string {
 
 export function resolveCliRoot(rootFlag: string | undefined, fallback: string): string {
   return rootFlag ? path.resolve(rootFlag) : fallback;
+}
+
+export function formatConformance(report: ConformanceReport): string {
+  const lines = [`Archwright conformance — ${report.root}`, ""];
+  if (report.archetypes.length > 0) lines.push(`Archetypes: ${report.archetypes.join(", ")}`);
+  lines.push(`Checks: ${report.checks.length}`, "");
+
+  for (const check of report.checks) {
+    const tag =
+      check.status === "pass"
+        ? "[ok]"
+        : check.status === "fail"
+          ? "[!!]"
+          : check.status === "warn"
+            ? "[warn]"
+            : check.status === "waived"
+              ? "[waived]"
+              : check.status === "baselined"
+                ? "[baselined]"
+                : "[skip]";
+    lines.push(`${tag} ${check.id} — ${check.message}`);
+    if (check.evidence && check.evidence.length > 0) lines.push(`      ${check.evidence.join(", ")}`);
+  }
+
+  lines.push("", `Summary: ${report.summary}`);
+  lines.push(report.ok ? "Conformance passed." : "Conformance failed.");
+  return lines.join("\n");
 }
 
 export async function listCharters(root: string): Promise<string> {
