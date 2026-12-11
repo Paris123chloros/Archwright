@@ -5,6 +5,7 @@ import path from "node:path";
 import {
   docAuthorityFor,
   docPathsFor,
+  normalizeConformancePacks,
   normalizeConfig,
   normalizeDocPaths,
   normalizeGenerateMode,
@@ -104,6 +105,15 @@ describe("config normalization", () => {
 
   it("leaves an empty config empty (no injected defaults)", () => {
     expect(normalizeConfig({})).toEqual({});
+  });
+
+  it("normalizes conformance packs", () => {
+    expect(normalizeConformancePacks([" React-TS ", "react-ts", "", "android-firebase"])).toEqual([
+      "react-ts",
+      "android-firebase",
+    ]);
+    expect(normalizeConformancePacks([])).toBeUndefined();
+    expect(normalizeConfig({ conformancePacks: [" React-TS "] }).conformancePacks).toEqual(["react-ts"]);
   });
 });
 

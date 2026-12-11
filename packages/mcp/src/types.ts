@@ -198,6 +198,8 @@ export interface ArchwrightConfig {
   managed?: Partial<Record<AreaId, DocAuthority>>;
   /** Keep memory in the spec (`repo`) or in `.archwright/memory.local.json` (`local`). */
   memoryLocation?: MemoryLocation;
+  /** Additional conformance packs to run even when their archetype is not detected. */
+  conformancePacks?: string[];
 }
 
 export interface ResetOptions {

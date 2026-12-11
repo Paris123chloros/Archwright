@@ -1,4 +1,5 @@
 import { Spec } from "../types.js";
+import { detectCodeDrift, CodeDriftReport } from "./code-drift.js";
 import { generate, PlannedFile } from "./generate.js";
 import { specHash } from "./hash.js";
 import { loadConfig } from "./spec.js";
@@ -16,6 +17,8 @@ export interface DriftReport {
   /** Files that differ because the spec changed since generation. */
   staleFromSpec: string[];
   unchanged: string[];
+  /** Code↔evidence↔fact drift, so sync/next can recommend a rescan. */
+  code: CodeDriftReport;
   summary: string;
 }
 
@@ -58,6 +61,8 @@ export async function detectDrift(spec: Spec, root: string): Promise<DriftReport
     summary = "The charter is in sync with the spec.";
   }
 
+  const code = await detectCodeDrift(spec, root);
+
   return {
     generatedAt: spec.generatedAt,
     specChanged,
@@ -66,6 +71,7 @@ export async function detectDrift(spec: Spec, root: string): Promise<DriftReport
     manualEdits,
     staleFromSpec,
     unchanged,
+    code,
     summary,
   };
 }

@@ -19,6 +19,8 @@ export * from "./engine/audit.js";
 export * from "./engine/root.js";
 export * from "./engine/memory.js";
 export * from "./engine/retrieve.js";
+export * from "./engine/conformance.js";
+export * from "./engine/code-drift.js";
 export * from "./data/frameworks.js";
 export * from "./data/playbooks.js";
 export * from "./data/presets.js";
