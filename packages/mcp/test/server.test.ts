@@ -21,7 +21,8 @@ describe("server tool surface", () => {
     expect(names).toContain("archwright_recall");
     expect(names).toContain("archwright_conformance");
     expect(names).toContain("archwright_enforce");
-    expect(names).toHaveLength(22);
+    expect(names).toContain("archwright_overview");
+    expect(names).toHaveLength(23);
     for (const tool of TOOLS) {
       expect(tool.inputSchema.type).toBe("object");
       expect(typeof tool.description).toBe("string");

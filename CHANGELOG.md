@@ -50,6 +50,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Best-effort MCP progress notifications for scan, audit, conformance, and enforce when the client
   supplies a progress token.
 - Qualification ledger in `archwright_recall` (`ledger`) grouped into qualified, gated, and pending rows.
+- `archwright_overview` and `archwright overview` for read-only multi-charter aggregation (confidence, open
+  questions, decisions, features, memory, and optional artifacts).
+- `archwright import --from <dir>` (preview-first): control files update with backups and project docs are only
+  created when missing.
+- `doctor` now reports memory, local memory, evidence, conformance baseline, and config-schema status.
+- `CONFIG_VERSION` config schema version; known keys are normalized while unknown keys are preserved.
 
 ### Changed
 
@@ -73,6 +79,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `walkRepository` accepts an `onProgress` handler; a failing progress callback never affects a scan.
 - Conformance, audit, and evidence scans pass progress through to `walkRepository`.
 - The generated data and ops proposals mention qualification memory and the conformance gate.
+- Aggregate confidence across charters is the unweighted mean; charters share no state and aggregation never
+  writes.
+- Import leaves existing project docs untouched and reports them as `skipped`.
 
 ## [0.3.0] - 2026-12-09
 

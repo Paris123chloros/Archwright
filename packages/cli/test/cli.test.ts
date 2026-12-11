@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { emptySpec, enforce, generate, loadSpec, runConformance, saveSpec } from "archwright-mcp";
+import {
+  emptySpec,
+  enforce,
+  evidencePath,
+  conformanceBaselinePath,
+  generate,
+  loadSpec,
+  runConformance,
+  saveSpec,
+} from "archwright-mcp";
 import type { AreaId } from "archwright-mcp";
 import {
   buildStatus,
@@ -55,6 +64,25 @@ describe("cli status and doctor", () => {
     const doctor = await runDoctor(dir);
     expect(doctor.ok).toBe(true);
     expect(formatDoctor(doctor)).toContain("[ok] Charter validates");
+
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it("reports optional hardening artifacts", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "archwright-cli-doctor-"));
+    const spec = emptySpec();
+    answerAll(spec);
+    spec.project.name = "Doctor";
+    await saveSpec(dir, spec);
+    await generate(spec, dir);
+    await fs.writeFile(evidencePath(dir), JSON.stringify({ suggestions: [] }), "utf8");
+    await fs.writeFile(conformanceBaselinePath(dir), JSON.stringify({ version: 1, checks: [] }), "utf8");
+
+    const text = formatDoctor(await runDoctor(dir));
+    expect(text).toContain("Memory");
+    expect(text).toContain("Evidence scan");
+    expect(text).toContain("Conformance baseline");
+    expect(text).toContain("Config schema");
 
     await fs.rm(dir, { recursive: true, force: true });
   });

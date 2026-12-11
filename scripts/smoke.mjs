@@ -55,6 +55,10 @@ const enforce = await client.callTool({ name: "archwright_enforce", arguments: {
 const enforceData = JSON.parse(enforce.content?.[0]?.text ?? "{}");
 console.log("ENFORCE_OK:", enforceData.applied === false && Array.isArray(enforceData.artifacts));
 
+const overview = await client.callTool({ name: "archwright_overview", arguments: {} });
+const overviewData = JSON.parse(overview.content?.[0]?.text ?? "{}");
+console.log("OVERVIEW_OK:", overviewData.totals?.charters >= 1);
+
 const resources = await client.listResources();
 const uris = new Set(resources.resources.map((resource) => resource.uri));
 const wanted = ["archwright://memory", "archwright://conformance", "archwright://evidence"];

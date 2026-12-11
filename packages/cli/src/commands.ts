@@ -11,9 +11,15 @@ import {
   normalizeThreshold,
   specPath,
   validate,
+  conformanceBaselinePath,
+  evidencePath,
+  loadAllMemory,
+  localMemoryPath,
+  memoryLocationFor,
+  CONFIG_VERSION,
 } from "archwright-mcp";
 
-import type { ArchwrightConfig, ConformanceReport, EnforceResult } from "archwright-mcp";
+import type { ArchwrightConfig, AggregateReport, ConformanceReport, EnforceResult, ImportResult } from "archwright-mcp";
 
 export async function buildStatus(root: string): Promise<string> {
   const spec = await loadSpec(root);
@@ -111,6 +117,39 @@ export async function runDoctor(root: string): Promise<DoctorResult> {
       ok: true,
       detail: `${confidence.overall}% of ${confidence.threshold}% (${confidence.openItems.length} open)`,
     });
+
+    const memory = await loadAllMemory(root, spec, config);
+    const location = memoryLocationFor(config);
+    checks.push({
+      name: "Memory",
+      ok: true,
+      detail: `${memory.length} entr${memory.length === 1 ? "y" : "ies"} (${location})`,
+    });
+    if (location === "local") {
+      const localExists = await exists(localMemoryPath(root));
+      checks.push({
+        name: "Local memory file",
+        ok: true,
+        detail: localExists ? localMemoryPath(root) : "not created yet (memoryLocation=local)",
+      });
+    }
+    const hasEvidence = await exists(evidencePath(root));
+    checks.push({
+      name: "Evidence scan",
+      ok: true,
+      detail: hasEvidence ? evidencePath(root) : "not run yet (optional); run archwright_scan",
+    });
+    const hasBaseline = await exists(conformanceBaselinePath(root));
+    checks.push({
+      name: "Conformance baseline",
+      ok: true,
+      detail: hasBaseline ? "present (accepted debt)" : "none (optional)",
+    });
+    checks.push({
+      name: "Config schema",
+      ok: true,
+      detail: `v${config.configVersion ?? CONFIG_VERSION} (unknown keys preserved)`,
+    });
   }
 
   if (hasGraph) {
@@ -184,6 +223,62 @@ export function formatEnforce(result: EnforceResult): string {
     if (artifact.note) lines.push(`      ${artifact.note}`);
   }
   const written = result.artifacts.filter((a) => a.status === "create" || a.status === "update").length;
+  lines.push("");
+  lines.push(result.applied ? `Wrote ${written} file(s).` : "Preview only; re-run with --apply to write.");
+  if (result.backups.length > 0) lines.push(`Backed up ${result.backups.length} file(s).`);
+  for (const note of result.notes) lines.push(`Note: ${note}`);
+  return lines.join("\n");
+}
+
+export function formatOverview(report: AggregateReport): string {
+  const lines = [`Archwright overview — ${report.root}`, ""];
+  if (report.charters.length === 0) {
+    lines.push("No Archwright charters found under this root.");
+    return lines.join("\n");
+  }
+
+  lines.push(`Charters: ${report.totals.charters}`, "");
+  for (const charter of report.charters) {
+    const gate = charter.meetsThreshold
+      ? "meets threshold"
+      : `below threshold${charter.underSpecified.length > 0 ? `: ${charter.underSpecified.join(", ")}` : ""}`;
+    lines.push(`- ${charter.path} — ${charter.name} (${charter.type})`);
+    lines.push(`    confidence ${charter.confidence}% / ${charter.threshold}% (${gate})`);
+    lines.push(
+      `    open ${charter.openQuestions} | decisions ${charter.decisions} | features ${charter.features} | ` +
+        `memory ${charter.memory} | qualifications ${charter.qualifications}`,
+    );
+    lines.push(
+      `    generated ${charter.generatedAt ?? "never"} | evidence ${charter.hasEvidence ? "yes" : "no"} | ` +
+        `baseline ${charter.hasBaseline ? "yes" : "no"}`,
+    );
+  }
+
+  lines.push(
+    "",
+    `Totals: confidence ${report.totals.confidence}% | open ${report.totals.openQuestions} | ` +
+      `decisions ${report.totals.decisions} | features ${report.totals.features} | ` +
+      `memory ${report.totals.memory} | qualifications ${report.totals.qualifications}`,
+  );
+  for (const note of report.notes) lines.push(`Note: ${note}`);
+  return lines.join("\n");
+}
+
+export function formatImport(result: ImportResult): string {
+  const lines = [`Archwright import — ${result.from} -> ${result.root}`, ""];
+  for (const file of result.files) {
+    const tag =
+      file.status === "create"
+        ? "[create]"
+        : file.status === "update"
+          ? "[update]"
+          : file.status === "unchanged"
+            ? "[same]"
+            : "[skip]";
+    lines.push(`${tag} ${file.path}`);
+    if (file.note) lines.push(`      ${file.note}`);
+  }
+  const written = result.files.filter((f) => f.status === "create" || f.status === "update").length;
   lines.push("");
   lines.push(result.applied ? `Wrote ${written} file(s).` : "Preview only; re-run with --apply to write.");
   if (result.backups.length > 0) lines.push(`Backed up ${result.backups.length} file(s).`);

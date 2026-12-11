@@ -31,13 +31,14 @@ const answers = {
   "data-retention":
     "Spec, docs, and backups stay in the repository; local memory stays in .archwright/memory.local.json, and backups are pruned by backupRetention.",
   "data-integrity":
-    "Files are written per file with the spec as the source of truth; a content hash tracks generation.",
+    "Files are written per file with the spec as the source of truth; a content hash tracks generation. Import updates control files with backups and never overwrites existing project docs.",
   "arch-type": "An MCP server plus a CLI, distributed as Node.js packages.",
   "arch-stack":
     "TypeScript, Node.js >= 18, @modelcontextprotocol/sdk, Prettier, Vitest; deterministic lexical retrieval and a conformance check registry with no embeddings.",
   "arch-integrations":
     "MCP hosts (Claude Code, Codex, Cursor, Gemini, Zed); no network calls at runtime. archwright_enforce emits CI adapters and guardrail configs on demand.",
-  "arch-scale": "Local, low-resource usage; generation is bounded by the file count.",
+  "arch-scale":
+    "Local, low-resource usage; generation and scans are bounded by the file count, and monorepos aggregate per-package charters read-only.",
   "arch-team": "Small open-source team with one approving review and CI gates.",
   "sec-auth": "No server authentication; the MCP host controls access and the CLI runs locally.",
   "sec-compliance": "Dependency hygiene and license compliance; no regulated personal data.",
@@ -177,6 +178,21 @@ const decisions = [
     area: "ops",
     what: "Enforce can emit a .gitattributes line-ending policy and never overwrites an existing one without the Archwright marker.",
     why: "Stop cross-platform CRLF churn without taking ownership of user config.",
+  },
+  {
+    area: "architecture",
+    what: "Multi-charter aggregation is read-only: aggregate confidence is the unweighted mean of per-charter confidence and charters share no state.",
+    why: "Give monorepos an overview without coupling package lifecycles or writing across roots.",
+  },
+  {
+    area: "data",
+    what: "Charter import is preview-first; control files update with backups, and project docs are only created when missing.",
+    why: "Move a charter between checkouts without clobbering documentation a team already owns.",
+  },
+  {
+    area: "ops",
+    what: "Config has a stable schema version (CONFIG_VERSION) with unknown keys preserved; doctor reports memory, evidence, baseline, and schema status.",
+    why: "Keep configuration forward-compatible and make optional artifacts visible during upgrades.",
   },
 ];
 

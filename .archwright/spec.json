@@ -114,7 +114,7 @@
           "id": "data-integrity",
           "q": "Where does data live and what consistency guarantees do you need?",
           "status": "answered",
-          "answer": "Files are written per file with the spec as the source of truth; a content hash tracks generation."
+          "answer": "Files are written per file with the spec as the source of truth; a content hash tracks generation. Import updates control files with backups and never overwrites existing project docs."
         }
       ]
     },
@@ -137,7 +137,7 @@
           "id": "arch-scale",
           "q": "Any hard performance, availability, or scaling requirements?",
           "status": "answered",
-          "answer": "Local, low-resource usage; generation is bounded by the file count."
+          "answer": "Local, low-resource usage; generation and scans are bounded by the file count, and monorepos aggregate per-package charters read-only."
         },
         {
           "id": "arch-team",
@@ -367,10 +367,31 @@
       "area": "ops",
       "what": "Enforce can emit a .gitattributes line-ending policy and never overwrites an existing one without the Archwright marker.",
       "why": "Stop cross-platform CRLF churn without taking ownership of user config."
+    },
+    {
+      "id": "D19",
+      "date": "2026-12-11",
+      "area": "architecture",
+      "what": "Multi-charter aggregation is read-only: aggregate confidence is the unweighted mean of per-charter confidence and charters share no state.",
+      "why": "Give monorepos an overview without coupling package lifecycles or writing across roots."
+    },
+    {
+      "id": "D20",
+      "date": "2026-12-11",
+      "area": "data",
+      "what": "Charter import is preview-first; control files update with backups, and project docs are only created when missing.",
+      "why": "Move a charter between checkouts without clobbering documentation a team already owns."
+    },
+    {
+      "id": "D21",
+      "date": "2026-12-11",
+      "area": "ops",
+      "what": "Config has a stable schema version (CONFIG_VERSION) with unknown keys preserved; doctor reports memory, evidence, baseline, and schema status.",
+      "why": "Keep configuration forward-compatible and make optional artifacts visible during upgrades."
     }
   ],
   "features": [],
   "memory": [],
-  "generatedAt": "2026-12-11T16:13:41.815Z",
-  "generatedHash": "f56fd2e0d4b0229b120c9e1a595aed19e0cef8d09e50859bad2f341f74fe3375"
+  "generatedAt": "2026-12-11T16:26:16.622Z",
+  "generatedHash": "9834963b42ef9b101fc81407c350f26e9c484a96e6755463af2ed73320cf928b"
 }
