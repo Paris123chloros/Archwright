@@ -115,6 +115,13 @@ describe("config normalization", () => {
     expect(normalizeConformancePacks([])).toBeUndefined();
     expect(normalizeConfig({ conformancePacks: [" React-TS "] }).conformancePacks).toEqual(["react-ts"]);
   });
+
+  it("clamps the scan cap and drops invalid values", () => {
+    expect(normalizeConfig({ maxScanFiles: 50 }).maxScanFiles).toBe(100);
+    expect(normalizeConfig({ maxScanFiles: 2_000_000 }).maxScanFiles).toBe(1_000_000);
+    expect(normalizeConfig({ maxScanFiles: "big" as never }).maxScanFiles).toBeUndefined();
+    expect(normalizeConfig({}).maxScanFiles).toBeUndefined();
+  });
 });
 
 describe("config load and save", () => {

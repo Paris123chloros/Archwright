@@ -194,6 +194,16 @@ const decisions = [
     what: "Config has a stable schema version (CONFIG_VERSION) with unknown keys preserved; doctor reports memory, evidence, baseline, and schema status.",
     why: "Keep configuration forward-compatible and make optional artifacts visible during upgrades.",
   },
+  {
+    area: "ops",
+    what: "Repository scans share a configurable maxScanFiles bound (default 200,000) and report truncation instead of hanging.",
+    why: "Keep large-repo adoption predictable on low-resource machines.",
+  },
+  {
+    area: "architecture",
+    what: "archwright export includes the spec, graph, and config so an export directory can be imported elsewhere.",
+    why: "Make charter handoff and migration lossless without a separate bundle format.",
+  },
 ];
 
 // Keep the original D1-D7 dates stable; add the memory decisions on their own day.

@@ -8,6 +8,7 @@ import {
   evidencePath,
   conformanceBaselinePath,
   generate,
+  importCharter,
   loadSpec,
   runConformance,
   saveSpec,
@@ -93,6 +94,29 @@ describe("cli status and doctor", () => {
     expect(doctor.ok).toBe(false);
     expect(formatDoctor(doctor)).toContain("[!!] Spec present");
     await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it("exports a bundle that can be imported into another root", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "archwright-cli-export-"));
+    const spec = emptySpec();
+    answerAll(spec);
+    spec.project.name = "Round Trip";
+    await saveSpec(dir, spec);
+    await generate(spec, dir);
+
+    const bundle = path.join(dir, "bundle");
+    const exported = await exportCharter(dir, bundle);
+    expect(exported.files).toContain(".archwright/spec.json");
+
+    const target = await fs.mkdtemp(path.join(os.tmpdir(), "archwright-cli-import-"));
+    const result = await importCharter(target, { from: bundle, apply: true });
+    expect(result.applied).toBe(true);
+    const restored = await loadSpec(target);
+    expect(restored?.project.name).toBe("Round Trip");
+    await fs.access(path.join(target, "AGENTS.md"));
+
+    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(target, { recursive: true, force: true });
   });
 
   it("exports and lists charters", async () => {

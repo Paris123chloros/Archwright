@@ -269,9 +269,12 @@ npx archwright overview --json          # machine-readable report
 `archwright import --from <dir>` restores a charter from another checkout or export. It previews by default.
 On `--apply`, control files (`.archwright/spec.json`, `graph.json`, `config.json`) are updated with a backup,
 while project docs are only created when missing — an existing document is reported as `skipped` and left
-alone. Re-generate with `archwright_generate` after importing to reconcile docs.
+alone. `archwright export` includes the spec, graph, and config, so an export directory can be imported
+directly. Re-generate with `archwright_generate` after importing to reconcile docs.
 
-Other config keys: `backupRetention` (default 10), `docsDir` (default `docs`), `agentsFile` (default `AGENTS.md`), `locale` (`en` or `es` for the question bank), `memoryLocation` (`repo` or `local`), and `conformancePacks` (extra packs to run). The config file also accepts `generateMode` (`suggest`/`diff`/`write`), `docPaths` (map an area to existing docs), and `managed` (`external` for docs Archwright must not write). The schema is versioned (`configVersion`, current `CONFIG_VERSION`); known keys are normalized on read and write while unknown keys are preserved.
+Other config keys: `backupRetention` (default 10), `docsDir` (default `docs`), `agentsFile` (default `AGENTS.md`), `locale` (`en` or `es` for the question bank), `memoryLocation` (`repo` or `local`), `maxScanFiles` (default 200000), and `conformancePacks` (extra packs to run). The config file also accepts `generateMode` (`suggest`/`diff`/`write`), `docPaths` (map an area to existing docs), and `managed` (`external` for docs Archwright must not write). The schema is versioned (`configVersion`, current `CONFIG_VERSION`); known keys are normalized on read and write while unknown keys are preserved.
+
+Scans are bounded: `maxScanFiles` caps how many files a walk visits, and results report `truncated` when the cap is hit instead of hanging. Retrieval ranks a bounded number of memory rows and never loads embeddings, so recall cost scales with the charter, not the repository.
 
 An item can be reopened for editing by recording it with `status: "open"`, or reset in bulk with `reset: { all: true }`, `reset: { area: "security" }`, or `reset: { ids: [...] }`.
 

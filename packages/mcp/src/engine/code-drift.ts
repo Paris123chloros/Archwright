@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import { Spec } from "../types.js";
 import { detectRepoFacts, CI_PROVIDERS } from "./checks/facts.js";
 import { walkRepository } from "./scan.js";
-import { evidencePath } from "./spec.js";
+import { evidencePath, loadConfig } from "./spec.js";
 
 export interface CodeDriftReport {
   /** Evidence sources (files) that no longer exist in the repository. */
@@ -52,7 +52,8 @@ function isMeaningful(answer: string): boolean {
  * `archwright_sync` and `archwright_next` can recommend a rescan.
  */
 export async function detectCodeDrift(spec: Spec, root: string): Promise<CodeDriftReport> {
-  const { files, truncated } = await walkRepository(root);
+  const config = await loadConfig(root);
+  const { files, truncated } = await walkRepository(root, { maxFiles: config.maxScanFiles });
   const facts = await detectRepoFacts(root, files, truncated);
 
   const evidence = await readEvidence(root);

@@ -56,6 +56,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   created when missing.
 - `doctor` now reports memory, local memory, evidence, conformance baseline, and config-schema status.
 - `CONFIG_VERSION` config schema version; known keys are normalized while unknown keys are preserved.
+- `maxScanFiles` config (default 200000), shared by audit, evidence, conformance, code-drift, and enforce;
+  truncation is reported instead of hanging.
+- `archwright export` now includes `.archwright/spec.json`, `graph.json`, and `config.json`, so an export
+  directory can be imported directly with `archwright import`.
 
 ### Changed
 
@@ -82,6 +86,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Aggregate confidence across charters is the unweighted mean; charters share no state and aggregation never
   writes.
 - Import leaves existing project docs untouched and reports them as `skipped`.
+- `archwright_config` accepts `maxScanFiles`; `doctor` reports the effective scan cap.
 
 ## [0.3.0] - 2026-12-09
 

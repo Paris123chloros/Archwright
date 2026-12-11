@@ -133,11 +133,14 @@ async function writeBaseline(root: string, results: ConformanceResult[]): Promis
  * hiding new failures.
  */
 export async function runConformance(root: string, opts: RunConformanceOptions = {}): Promise<ConformanceReport> {
-  const { files, truncated } = await walkRepository(root, { onProgress: opts.onProgress });
-  const sorted = [...files].sort();
-  const facts = await detectRepoFacts(root, sorted, truncated);
   const spec = await loadSpec(root);
   const config = await loadConfig(root);
+  const { files, truncated } = await walkRepository(root, {
+    maxFiles: config.maxScanFiles,
+    onProgress: opts.onProgress,
+  });
+  const sorted = [...files].sort();
+  const facts = await detectRepoFacts(root, sorted, truncated);
   const checks = selectChecks(config, facts);
   const read = (rel: string) => readRepoFile(root, rel);
 
