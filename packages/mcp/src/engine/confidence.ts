@@ -40,17 +40,26 @@ export function computeConfidence(
   const minLength = normalizeMinAnswerLength(minAnswerLength);
   const perArea = {} as Record<AreaId, number>;
   const openItems: OpenItem[] = [];
+  let suggested = 0;
+  let confirmed = 0;
+  let withSource = 0;
+  let total = 0;
   for (const area of AREA_IDS) {
     const value = areaConfidence(spec.areas[area], minLength);
     perArea[area] = value;
     spec.areas[area].confidence = value;
     for (const item of spec.areas[area].checklist) {
-      if (isResolved(item, minLength)) continue;
+      total++;
+      if (item.source) withSource++;
+      if (item.status === "suggested") suggested++;
+      const resolved = isResolved(item, minLength);
+      if (item.source && resolved) confirmed++;
+      if (resolved) continue;
       openItems.push({
         area,
         id: item.id,
         q: item.q,
-        reason: item.status === "answered" ? "short" : "open",
+        reason: item.status === "answered" ? "short" : item.status === "suggested" ? "suggested" : "open",
       });
     }
   }
@@ -64,5 +73,11 @@ export function computeConfidence(
     meetsThreshold: overall >= effectiveThreshold,
     underSpecified,
     openItems,
+    evidenceCoverage: {
+      suggested,
+      confirmed,
+      total,
+      percent: total > 0 ? Math.round((withSource / total) * 100) : 0,
+    },
   };
 }

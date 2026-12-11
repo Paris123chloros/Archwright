@@ -1,9 +1,18 @@
-import { ConfidenceReport, OpenItem } from "../types.js";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { AreaId, ConfidenceReport, OpenItem, Spec } from "../types.js";
 import { computeConfidence } from "./confidence.js";
-import { loadConfig, loadSpec } from "./spec.js";
+import { evidencePath, loadConfig, loadSpec } from "./spec.js";
 import { detectDrift } from "./drift.js";
 
-export type NextStage = "init" | "questions" | "propose" | "sync" | "validate";
+export type NextStage = "init" | "scan" | "confirm" | "questions" | "propose" | "sync" | "validate";
+
+export interface SuggestedItem {
+  area: AreaId;
+  id: string;
+  q: string;
+  source?: string;
+}
 
 export interface NextStep {
   stage: NextStage;
@@ -14,6 +23,36 @@ export interface NextStep {
   confidence?: ConfidenceReport;
   openQuestions?: number;
   blocking?: OpenItem[];
+  /** Suggested answers awaiting confirmation, when stage is `confirm`. */
+  suggested?: SuggestedItem[];
+}
+
+function suggestedItems(spec: Spec): SuggestedItem[] {
+  const items: SuggestedItem[] = [];
+  for (const area of Object.keys(spec.areas) as AreaId[]) {
+    for (const item of spec.areas[area].checklist) {
+      if (item.status === "suggested") {
+        items.push({ area, id: item.id, q: item.q, ...(item.source ? { source: item.source } : {}) });
+      }
+    }
+  }
+  return items;
+}
+
+async function pathExists(target: string): Promise<boolean> {
+  try {
+    await fs.access(target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function hasRepoSignals(root: string): Promise<boolean> {
+  for (const marker of ["package.json", ".git", "pyproject.toml", "go.mod", "Cargo.toml"]) {
+    if (await pathExists(path.join(root, marker))) return true;
+  }
+  return false;
 }
 
 function questionsStep(confidence: ConfidenceReport): NextStep {
@@ -48,6 +87,31 @@ export async function nextStep(root: string): Promise<NextStep> {
 
   const config = await loadConfig(root);
   const confidence = computeConfidence(spec, config.confidenceThreshold, config.minAnswerLength);
+
+  const suggestions = suggestedItems(spec);
+  if (suggestions.length > 0) {
+    return {
+      stage: "confirm",
+      tool: "archwright_confirm",
+      arguments: { answers: [] },
+      message: `${suggestions.length} suggested answer(s) from evidence await confirmation. Review them, then call archwright_confirm with accept/edit/reject decisions.`,
+      confidence,
+      openQuestions: suggestions.length,
+      suggested: suggestions,
+    };
+  }
+
+  if (!spec.generatedAt && !(await pathExists(evidencePath(root))) && (await hasRepoSignals(root))) {
+    return {
+      stage: "scan",
+      tool: "archwright_scan",
+      arguments: {},
+      message:
+        "Repository signals found but no evidence gathered yet. Call archwright_scan to prefill answers, then confirm them.",
+      confidence,
+      openQuestions: confidence.openItems.length,
+    };
+  }
 
   if (!confidence.meetsThreshold) return questionsStep(confidence);
 
