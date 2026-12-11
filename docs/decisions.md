@@ -12,3 +12,6 @@ Append-only log of durable choices and their rationale.
 - **D8** (2026-12-11, data): Spec v2 adds a durable memory store; memoryLocation=local keeps entries in a gitignored file. — Preserve durable context without forcing it into the committed spec or leaking credentials.
 - **D9** (2026-12-11, architecture): Recall is deterministic lexical ranking (no embeddings), and memory is excluded from the generation hash. — Honor the no-LLM invariant and keep drift tied to generated docs, not recall notes.
 - **D10** (2026-12-11, security): Memory text is redacted for obvious secrets before it is written. — Prevent accidental credential capture in the spec or the local memory file.
+- **D11** (2026-12-11, governance): Conformance is deterministic and advisory; only error checks fail the gate, and baselines accept current debt. — Adopt existing repositories without blocking on legacy warnings while still surfacing new risks.
+- **D12** (2026-12-11, architecture): Checks live in a registry with auto-detected packs; sync/next report code-to-evidence and fact drift. — Keep the charter, the evidence, and the repository aligned without an LLM.
+- **D13** (2026-12-11, security): Conformance fails on committed env files and high-confidence secret patterns. — Stop credentials from reaching the repository before they are shipped.

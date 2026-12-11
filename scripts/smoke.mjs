@@ -47,6 +47,10 @@ const sync = await client.callTool({ name: "archwright_sync", arguments: {} });
 const syncData = JSON.parse(sync.content?.[0]?.text ?? "{}");
 console.log("SYNC_OK:", typeof syncData.summary === "string");
 
+const conformance = await client.callTool({ name: "archwright_conformance", arguments: {} });
+const conformanceData = JSON.parse(conformance.content?.[0]?.text ?? "{}");
+console.log("CONFORMANCE_OK:", typeof conformanceData.ok === "boolean");
+
 await client.close();
 await rm(dir, { recursive: true, force: true });
 console.log("SMOKE_OK");

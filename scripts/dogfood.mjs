@@ -21,7 +21,7 @@ const answers = {
     "Archwright turns an idea into an architecture, security, and governance charter that AI coding agents can follow deterministically.",
   "product-users": "Developers and maintainers using AI coding agents; small open-source teams.",
   "product-features":
-    "Deterministic intake and confidence; charter generation with preview and backups; feature intake; durable memory and deterministic recall; drift detection and sync; a CLI for setup, status, doctor, export, and monorepo discovery.",
+    "Deterministic intake and confidence; charter generation with preview and backups; feature intake; durable memory and deterministic recall; conformance checks with baselines and waivers; drift detection and sync; a CLI for setup, status, doctor, check, export, and monorepo discovery.",
   "product-nongoals": "No bundled LLM or API keys; no hosted service; no telemetry.",
   "product-scale": "Local, single-user usage; thousands of installs.",
   "data-entities":
@@ -34,7 +34,7 @@ const answers = {
     "Files are written per file with the spec as the source of truth; a content hash tracks generation.",
   "arch-type": "An MCP server plus a CLI, distributed as Node.js packages.",
   "arch-stack":
-    "TypeScript, Node.js >= 18, @modelcontextprotocol/sdk, Prettier, Vitest; deterministic lexical retrieval with no embeddings.",
+    "TypeScript, Node.js >= 18, @modelcontextprotocol/sdk, Prettier, Vitest; deterministic lexical retrieval and a conformance check registry with no embeddings.",
   "arch-integrations": "MCP hosts (Claude Code, Codex, Cursor, Gemini, Zed); no network calls at runtime.",
   "arch-scale": "Local, low-resource usage; generation is bounded by the file count.",
   "arch-team": "Small open-source team with one approving review and CI gates.",
@@ -134,6 +134,21 @@ const decisions = [
     area: "security",
     what: "Memory text is redacted for obvious secrets before it is written.",
     why: "Prevent accidental credential capture in the spec or the local memory file.",
+  },
+  {
+    area: "governance",
+    what: "Conformance is deterministic and advisory; only error checks fail the gate, and baselines accept current debt.",
+    why: "Adopt existing repositories without blocking on legacy warnings while still surfacing new risks.",
+  },
+  {
+    area: "architecture",
+    what: "Checks live in a registry with auto-detected packs; sync/next report code-to-evidence and fact drift.",
+    why: "Keep the charter, the evidence, and the repository aligned without an LLM.",
+  },
+  {
+    area: "security",
+    what: "Conformance fails on committed env files and high-confidence secret patterns.",
+    why: "Stop credentials from reaching the repository before they are shipped.",
   },
 ];
 
