@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { aggregateCharters } from "../src/engine/aggregate.js";
 import { importCharter } from "../src/engine/import.js";
-import { emptySpec, loadSpec, saveSpec } from "../src/engine/spec.js";
+import { runConformance } from "../src/engine/conformance.js";
+import { emptySpec, loadSpec, saveConfig, saveSpec } from "../src/engine/spec.js";
 import { CONFIG_VERSION, normalizeConfig } from "../src/engine/paths.js";
 import type { Spec } from "../src/types.js";
 
@@ -159,6 +160,20 @@ describe("charter import", () => {
     await saveSpec(root, emptySpec());
     await expect(importCharter(root, { from: root })).rejects.toThrow(/same/);
     await fs.rm(empty, { recursive: true, force: true });
+    await fs.rm(root, { recursive: true, force: true });
+  });
+});
+
+describe("scan bounds", () => {
+  it("honors the configured maxScanFiles cap", async () => {
+    const root = await tempRoot();
+    for (let i = 0; i < 150; i++) await write(root, `src/f${i}.ts`, "export {};\n");
+    await saveConfig(root, { maxScanFiles: 100 });
+
+    const report = await runConformance(root);
+    expect(report.facts.fileCount).toBe(100);
+    expect(report.facts.truncated).toBe(true);
+
     await fs.rm(root, { recursive: true, force: true });
   });
 });

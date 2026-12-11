@@ -273,7 +273,10 @@ function externalDocPaths(config: ArchwrightConfig): Set<string> {
  */
 export async function enforce(root: string, opts: EnforceOptions = {}): Promise<EnforceResult> {
   const config = await loadConfig(root);
-  const { files, truncated } = await walkRepository(root, { onProgress: opts.onProgress });
+  const { files, truncated } = await walkRepository(root, {
+    maxFiles: config.maxScanFiles,
+    onProgress: opts.onProgress,
+  });
   const facts = await detectRepoFacts(root, [...files].sort(), truncated);
   const targets = normalizeTargets(opts.targets, facts);
   const external = externalDocPaths(config);

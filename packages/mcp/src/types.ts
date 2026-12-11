@@ -200,6 +200,8 @@ export interface ArchwrightConfig {
   managed?: Partial<Record<AreaId, DocAuthority>>;
   /** Keep memory in the spec (`repo`) or in `.archwright/memory.local.json` (`local`). */
   memoryLocation?: MemoryLocation;
+  /** Maximum files a repository scan may visit (100-1,000,000). Defaults to 200000. */
+  maxScanFiles?: number;
   /** Additional conformance packs to run even when their archetype is not detected. */
   conformancePacks?: string[];
 }

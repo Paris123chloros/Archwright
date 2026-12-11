@@ -7,7 +7,7 @@ import { derivePrefill, PrefillConfidence } from "./prefill.js";
 import { areasForType } from "./questions.js";
 import { walkRepository } from "./scan.js";
 import type { ProgressHandler } from "./scan.js";
-import { evidencePath } from "./spec.js";
+import { evidencePath, loadConfig } from "./spec.js";
 
 const READ_LIMIT = 200_000;
 const GIT_TIMEOUT_MS = 5000;
@@ -203,7 +203,11 @@ function adrCandidate(file: string, text: string): DecisionCandidate {
  * security signals, and git history into checklist suggestions with sources.
  */
 export async function scanEvidence(root: string, opts: { onProgress?: ProgressHandler } = {}): Promise<EvidenceResult> {
-  const { files, truncated } = await walkRepository(root, { onProgress: opts.onProgress });
+  const config = await loadConfig(root);
+  const { files, truncated } = await walkRepository(root, {
+    maxFiles: config.maxScanFiles,
+    onProgress: opts.onProgress,
+  });
   const notes: string[] = [];
   const suggestions: EvidenceSuggestion[] = [];
 

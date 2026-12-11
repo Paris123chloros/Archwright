@@ -51,7 +51,13 @@ import { buildGraph } from "./templates/docs.js";
 import { ADOPT_PLAYBOOK, FEATURE_PLAYBOOK, INIT_PLAYBOOK } from "./data/playbooks.js";
 import { SUPPORTED_LOCALES } from "./data/locales.js";
 import { resolveRoot, setMcpRoot } from "./engine/root.js";
-import { memoryLocationFor, normalizeAgentsFile, normalizeBackupRetention, normalizeDocsDir } from "./engine/paths.js";
+import {
+  memoryLocationFor,
+  normalizeAgentsFile,
+  normalizeBackupRetention,
+  normalizeDocsDir,
+  normalizeMaxScanFiles,
+} from "./engine/paths.js";
 
 const ROOT_PROP = {
   type: "string",
@@ -414,6 +420,10 @@ export const TOOLS = [
           type: "array",
           items: { type: "string" },
           description: "Extra conformance packs to run even when not auto-detected.",
+        },
+        maxScanFiles: {
+          type: "number",
+          description: "Maximum files a repository scan may visit (100-1,000,000; default 200000).",
         },
         root: ROOT_PROP,
       },
@@ -792,6 +802,12 @@ export async function dispatch(
           throw new Error("conformancePacks must be an array of strings.");
         }
         patch.conformancePacks = a.conformancePacks;
+      }
+      if (a.maxScanFiles !== undefined) {
+        if (typeof a.maxScanFiles !== "number" || !Number.isFinite(a.maxScanFiles)) {
+          throw new Error("maxScanFiles must be a number between 100 and 1000000.");
+        }
+        patch.maxScanFiles = normalizeMaxScanFiles(a.maxScanFiles);
       }
 
       if (Object.keys(patch).length === 0) {

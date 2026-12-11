@@ -9,6 +9,15 @@ const DEFAULT_GENERATE_MODE: GenerateMode = "write";
 /** Stable config schema version, independent of the package version. */
 export const CONFIG_VERSION = 1;
 
+/** Default cap on files visited by a repository scan. */
+export const DEFAULT_MAX_SCAN_FILES = 200_000;
+
+/** Clamp a configured scan cap to a safe range; invalid input falls back to the default. */
+export function normalizeMaxScanFiles(value?: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_MAX_SCAN_FILES;
+  return Math.min(1_000_000, Math.max(100, Math.round(value)));
+}
+
 function isSafeRelative(value: string): boolean {
   if (!value) return false;
   if (value.startsWith("/") || /^[a-zA-Z]:/.test(value)) return false;
@@ -150,6 +159,10 @@ export function normalizeConfig(config: ArchwrightConfig): ArchwrightConfig {
   // Drop an unknown mode rather than silently choosing a possibly-destructive default.
   if (out.generateMode !== undefined && !isGenerateMode(out.generateMode)) delete out.generateMode;
   if (out.memoryLocation !== undefined && !isMemoryLocation(out.memoryLocation)) delete out.memoryLocation;
+  if (out.maxScanFiles !== undefined) {
+    if (typeof out.maxScanFiles !== "number" || !Number.isFinite(out.maxScanFiles)) delete out.maxScanFiles;
+    else out.maxScanFiles = normalizeMaxScanFiles(out.maxScanFiles);
+  }
 
   const docPaths = normalizeDocPaths(out.docPaths);
   if (docPaths) out.docPaths = docPaths;

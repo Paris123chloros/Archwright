@@ -17,6 +17,7 @@ import {
   localMemoryPath,
   memoryLocationFor,
   CONFIG_VERSION,
+  DEFAULT_MAX_SCAN_FILES,
 } from "archwright-mcp";
 
 import type { ArchwrightConfig, AggregateReport, ConformanceReport, EnforceResult, ImportResult } from "archwright-mcp";
@@ -148,7 +149,7 @@ export async function runDoctor(root: string): Promise<DoctorResult> {
     checks.push({
       name: "Config schema",
       ok: true,
-      detail: `v${config.configVersion ?? CONFIG_VERSION} (unknown keys preserved)`,
+      detail: `v${config.configVersion ?? CONFIG_VERSION}; scan cap ${config.maxScanFiles ?? DEFAULT_MAX_SCAN_FILES}; unknown keys preserved`,
     });
   }
 
@@ -318,6 +319,10 @@ export async function exportCharter(root: string, outDir: string): Promise<{ out
   const rels = new Set<string>([graph.root]);
   for (const node of Object.values(graph.nodes)) rels.add(node.path);
   if (graph.decisions) rels.add(graph.decisions);
+  // Include the charter state so an export can be imported elsewhere.
+  rels.add(".archwright/spec.json");
+  rels.add(".archwright/graph.json");
+  rels.add(".archwright/config.json");
 
   const files: string[] = [];
   for (const rel of rels) {
