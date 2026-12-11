@@ -58,6 +58,30 @@ export interface Decision {
 
 export type FeatureStatus = "proposed" | "designed" | "building" | "shipped";
 
+export type MemoryKind = "decision" | "feature" | "fact" | "rule" | "gotcha" | "qualification" | "incident" | "wip";
+
+export type MemoryConfidence = "low" | "medium" | "high";
+
+export type MemoryStatus = "implemented" | "locally_tested" | "deployed" | "qualified" | "gated";
+
+export interface MemoryEntry {
+  id: string;
+  kind: MemoryKind;
+  text: string;
+  tags: string[];
+  area?: AreaId;
+  featureId?: string;
+  /** Glob-ish file or directory the entry applies to (prefix matched). */
+  fileAnchor?: string;
+  /** Where the entry came from (file path, tool, conversation, etc.). */
+  source: string;
+  date: string;
+  /** Id of the entry this one replaces; superseded entries are hidden from recall. */
+  supersedes?: string;
+  confidence?: MemoryConfidence;
+  status?: MemoryStatus;
+}
+
 export interface FeatureAnswer {
   question: string;
   answer: string;
@@ -76,7 +100,8 @@ export interface Feature {
 }
 
 export interface Spec {
-  version: 1;
+  /** Bumped by `migrateSpec`; v1 charters upgrade to v2 on load. */
+  version: number;
   project: ProjectInfo;
   stack: Stack;
   compliance: string[];
@@ -85,6 +110,8 @@ export interface Spec {
   areas: Record<AreaId, AreaState>;
   decisions: Decision[];
   features: Feature[];
+  /** Durable project memory (facts, gotchas, rules, qualifications). */
+  memory: MemoryEntry[];
   generatedAt: string | null;
   /** Hash of the spec content at generation time, used to classify drift. */
   generatedHash?: string | null;
@@ -147,6 +174,9 @@ export type GenerateMode = "suggest" | "diff" | "write";
 /** Whether Archwright owns a doc (`managed`) or must not modify it (`external`). */
 export type DocAuthority = "external" | "managed";
 
+/** Where memory is stored: in the committed spec, or in a local-only file. */
+export type MemoryLocation = "repo" | "local";
+
 export interface ArchwrightConfig {
   /** Confidence required before generation is allowed (50-100). Defaults to 95. */
   confidenceThreshold?: number;
@@ -166,6 +196,8 @@ export interface ArchwrightConfig {
   docPaths?: Partial<Record<AreaId, string[]>>;
   /** Whether Archwright owns (`managed`) or must not modify (`external`) each area's docs. */
   managed?: Partial<Record<AreaId, DocAuthority>>;
+  /** Keep memory in the spec (`repo`) or in `.archwright/memory.local.json` (`local`). */
+  memoryLocation?: MemoryLocation;
 }
 
 export interface ResetOptions {

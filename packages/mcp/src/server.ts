@@ -37,12 +37,16 @@ import { applyPrefill } from "./engine/prefill.js";
 import { audit, consolidate } from "./engine/audit.js";
 import { applySuggestions, confirmSuggestions, scanEvidence } from "./engine/evidence.js";
 import type { Confirmation } from "./engine/evidence.js";
+import { MEMORY_KINDS, loadAllMemory, loadLocalMemory, recordMemory, saveLocalMemory } from "./engine/memory.js";
+import type { MemoryEntryInput } from "./engine/memory.js";
+import { buildMemoryIndex, citationsFor, retrieve } from "./engine/retrieve.js";
+import type { RecallOptions } from "./engine/retrieve.js";
 import { nextStep } from "./engine/next.js";
 import { buildGraph } from "./templates/docs.js";
 import { ADOPT_PLAYBOOK, FEATURE_PLAYBOOK, INIT_PLAYBOOK } from "./data/playbooks.js";
 import { SUPPORTED_LOCALES } from "./data/locales.js";
 import { resolveRoot, setMcpRoot } from "./engine/root.js";
-import { normalizeAgentsFile, normalizeBackupRetention, normalizeDocsDir } from "./engine/paths.js";
+import { memoryLocationFor, normalizeAgentsFile, normalizeBackupRetention, normalizeDocsDir } from "./engine/paths.js";
 
 const ROOT_PROP = {
   type: "string",
@@ -296,6 +300,33 @@ export const TOOLS = [
     },
   },
   {
+    name: "archwright_remember",
+    description:
+      "Record durable memory entries (decisions, facts, rules, gotchas, incidents, qualifications, WIP). Text is redacted and deduplicated.",
+    inputSchema: {
+      type: "object",
+      properties: { entries: { type: "array", items: { type: "object" } }, root: ROOT_PROP },
+      required: ["entries"],
+    },
+  },
+  {
+    name: "archwright_recall",
+    description:
+      "Deterministically recall relevant memory, decisions, features, and confirmed evidence for a query, with sources.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        kind: { type: "string", enum: MEMORY_KINDS },
+        area: { type: "string", enum: AREA_IDS },
+        fileAnchor: { type: "string", description: "Boost entries anchored to this file or directory." },
+        limit: { type: "number", description: "Maximum hits (default 5)." },
+        root: ROOT_PROP,
+      },
+      required: ["query"],
+    },
+  },
+  {
     name: "archwright_status",
     description: "Current spec summary + confidence + open questions.",
     inputSchema: { type: "object", properties: { root: ROOT_PROP } },
@@ -303,7 +334,7 @@ export const TOOLS = [
   {
     name: "archwright_config",
     description:
-      "Read or update Archwright config (threshold, answer length, retention, output paths, locale). Omit fields to read.",
+      "Read or update Archwright config (threshold, answer length, retention, output paths, locale, memory location). Omit fields to read.",
     inputSchema: {
       type: "object",
       properties: {
@@ -316,6 +347,11 @@ export const TOOLS = [
         docsDir: { type: "string", description: "Directory for generated charter docs (default docs)." },
         agentsFile: { type: "string", description: "Root charter file (default AGENTS.md)." },
         locale: { type: "string", description: "Preferred question locale (en, es)." },
+        memoryLocation: {
+          type: "string",
+          enum: ["repo", "local"],
+          description: "Store memory in the spec (repo) or in .archwright/memory.local.json (local).",
+        },
         root: ROOT_PROP,
       },
     },
@@ -457,7 +493,13 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
       const areas = Array.isArray(a.areas)
         ? (a.areas as unknown[]).filter((x): x is AreaId => typeof x === "string" && (AREA_IDS as string[]).includes(x))
         : [];
-      return { root, ...readSetForTask(graph, task, { areas }) };
+      const result = readSetForTask(graph, task, { areas });
+      const spec = await loadSpec(root);
+      if (!spec) return { root, ...result, recall: [], citations: [] };
+      const config = await loadConfig(root);
+      const memory = await loadAllMemory(root, spec, config);
+      const hits = retrieve(buildMemoryIndex(spec, memory), task, { limit: 5 });
+      return { root, ...result, recall: hits, citations: citationsFor(hits) };
     }
 
     case "archwright_feature": {
@@ -536,12 +578,61 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
       return { root, ...result, confidence };
     }
 
+    case "archwright_remember": {
+      const spec = await requireSpec(root);
+      const config = await loadConfig(root);
+      const inputs = Array.isArray(a.entries) ? (a.entries as MemoryEntryInput[]) : [];
+      if (inputs.length === 0) throw new Error("archwright_remember requires at least one entry.");
+      for (const entry of inputs) {
+        if (!entry || typeof entry.text !== "string" || !MEMORY_KINDS.includes(entry.kind)) {
+          throw new Error(`Each memory entry needs a valid kind (${MEMORY_KINDS.join(", ")}) and text.`);
+        }
+      }
+      const existing = await loadAllMemory(root, spec, config);
+      const result = recordMemory(existing, inputs);
+      let note: string | undefined;
+      if (memoryLocationFor(config) === "local") {
+        const local = await loadLocalMemory(root);
+        await saveLocalMemory(root, [...local, ...result.added]);
+        note =
+          "Memory stored in .archwright/memory.local.json; add it to .gitignore to keep it out of version control.";
+      } else {
+        spec.memory = result.entries;
+        await saveSpec(root, spec);
+      }
+      return { root, ...result, total: result.entries.length, ...(note ? { note } : {}) };
+    }
+
+    case "archwright_recall": {
+      const spec = await requireSpec(root);
+      const config = await loadConfig(root);
+      const query = typeof a.query === "string" ? a.query : "";
+      const kind =
+        typeof a.kind === "string" && MEMORY_KINDS.includes(a.kind as MemoryEntryInput["kind"])
+          ? (a.kind as MemoryEntryInput["kind"])
+          : undefined;
+      const area =
+        typeof a.area === "string" && (AREA_IDS as string[]).includes(a.area) ? (a.area as AreaId) : undefined;
+      const fileAnchor = typeof a.fileAnchor === "string" ? a.fileAnchor : undefined;
+      const limit = typeof a.limit === "number" ? a.limit : undefined;
+      const opts: RecallOptions = {
+        ...(kind ? { kind } : {}),
+        ...(area ? { area } : {}),
+        ...(fileAnchor ? { fileAnchor } : {}),
+        ...(limit !== undefined ? { limit } : {}),
+      };
+      const memory = await loadAllMemory(root, spec, config);
+      const hits = retrieve(buildMemoryIndex(spec, memory), query, opts);
+      return { root, query, hits, citations: citationsFor(hits) };
+    }
+
     case "archwright_status": {
       const spec = await loadSpec(root);
       if (!spec) return { root, initialized: false };
       const config = await loadConfig(root);
       const confidence = computeConfidence(spec, config.confidenceThreshold, config.minAnswerLength);
       const openQuestions = confidence.openItems.length;
+      const memory = await loadAllMemory(root, spec, config);
       return {
         root,
         initialized: true,
@@ -550,6 +641,8 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
         openQuestions,
         decisions: spec.decisions.length,
         features: (spec.features ?? []).length,
+        memory: memory.length,
+        memoryLocation: memoryLocationFor(config),
         generatedAt: spec.generatedAt,
       };
     }
@@ -592,6 +685,12 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
           throw new Error(`locale must be one of: ${SUPPORTED_LOCALES.join(", ")}.`);
         }
         patch.locale = a.locale;
+      }
+      if (a.memoryLocation !== undefined) {
+        if (a.memoryLocation !== "repo" && a.memoryLocation !== "local") {
+          throw new Error("memoryLocation must be 'repo' or 'local'.");
+        }
+        patch.memoryLocation = a.memoryLocation;
       }
 
       if (Object.keys(patch).length === 0) {

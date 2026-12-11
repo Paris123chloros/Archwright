@@ -6,6 +6,8 @@ export interface ContextResult {
   paths: Partial<Record<AreaId, string[]>>;
   reason: Record<string, string>;
   invariantsHint: string;
+  /** Ready-to-follow instructions for the agent, derived from the read set. */
+  instructions: { always: string; read: string };
 }
 
 export interface ContextOptions {
@@ -72,7 +74,7 @@ for (const group of SYNONYM_GROUPS) {
 }
 
 /** Very light stemming; enough to match plurals and simple verb forms. */
-function stem(word: string): string {
+export function stem(word: string): string {
   if (word.length <= 3) return word;
   if (word.endsWith("ies")) return word.slice(0, -3) + "y";
   if (
@@ -91,7 +93,7 @@ function stem(word: string): string {
 }
 
 /** Task tokens expanded with their synonym groups and stems. */
-function expandTokens(text: string): Set<string> {
+export function expandTokens(text: string): Set<string> {
   const raw = text
     .toLowerCase()
     .split(/[^a-z0-9]+/)
@@ -177,10 +179,19 @@ export function readSetForTask(graph: Graph, task: string, opts: ContextOptions 
     paths[area] = node.paths && node.paths.length > 0 ? node.paths : [node.path];
   }
 
+  const always = "Always honor the invariants in AGENTS.md before acting.";
+  const readPaths = [...new Set(Object.values(paths).flat())].sort();
   return {
     nodes: [...matched],
     paths,
     reason,
-    invariantsHint: "Always honor the invariants in AGENTS.md before acting.",
+    invariantsHint: always,
+    instructions: {
+      always,
+      read:
+        readPaths.length > 0
+          ? `Read ${readPaths.join(", ")} before changing code; do not load unrelated nodes.`
+          : "Read the matched nodes before changing code; do not load unrelated nodes.",
+    },
   };
 }

@@ -9,3 +9,6 @@ Append-only log of durable choices and their rationale.
 - **D5** (2026-12-10, governance): Consolidation is report-only by default and never moves README/community docs. — Prevent accidental restructuring of a repository's public documentation.
 - **D6** (2026-12-10, architecture): Root resolution prefers the MCP client's roots/list workspace. — Write to the host's actual project instead of an unexpected working directory.
 - **D7** (2026-12-10, product): Expose init/adopt/feature playbooks as MCP prompts. — Standardize the agent workflow without relying on prose in AGENTS.md.
+- **D8** (2026-12-11, data): Spec v2 adds a durable memory store; memoryLocation=local keeps entries in a gitignored file. — Preserve durable context without forcing it into the committed spec or leaking credentials.
+- **D9** (2026-12-11, architecture): Recall is deterministic lexical ranking (no embeddings), and memory is excluded from the generation hash. — Honor the no-LLM invariant and keep drift tied to generated docs, not recall notes.
+- **D10** (2026-12-11, security): Memory text is redacted for obvious secrets before it is written. — Prevent accidental credential capture in the spec or the local memory file.

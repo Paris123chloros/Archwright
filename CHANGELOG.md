@@ -27,6 +27,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   migration directories, and ADR decision candidates (`decisionCandidates`).
 - `archwright_next` recommends `archwright_scan` when a repo has signals and `archwright_confirm`
   when suggested answers await confirmation.
+- Spec v2 memory store (`MemoryEntry`, `MemoryKind`) with automatic v1-to-v2 migration.
+- `archwright_remember` (durable facts, rules, gotchas, incidents, qualifications, WIP) and
+  `archwright_recall` (deterministic, sourced hits).
+- Deterministic recall ranking over memory, decisions, features, and confirmed evidence: lexical
+  tokens, tags, `fileAnchor` prefix, exact phrase, and recency. No embeddings or model calls.
+- `archwright_context` now also returns `instructions`, `recall`, and `citations`.
+- `memoryLocation` config (`repo` or `local`); local memory is stored in
+  `.archwright/memory.local.json` and obvious secrets are redacted on write.
 
 ### Changed
 
@@ -43,6 +51,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `root` and `ARCHWRIGHT_ROOT` still take precedence.
 - `npm run dogfood` records the durable decisions and supports `--dry-run`.
 - Suggested answers (`status: "suggested"`) are excluded from confidence until confirmed.
+- Memory is excluded from the generation hash, so recording memory does not trigger sync drift.
+- `archwright_status` reports the memory count and location.
 
 ## [0.3.0] - 2026-12-09
 

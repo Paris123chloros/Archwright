@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "project": {
     "name": "Archwright",
     "type": "other",
@@ -73,7 +73,7 @@
           "id": "product-features",
           "q": "What are the must-have features for a first usable version?",
           "status": "answered",
-          "answer": "Deterministic intake and confidence; charter generation with preview and backups; feature intake; drift detection and sync; a CLI for setup, status, doctor, export, and monorepo discovery."
+          "answer": "Deterministic intake and confidence; charter generation with preview and backups; feature intake; durable memory and deterministic recall; drift detection and sync; a CLI for setup, status, doctor, export, and monorepo discovery."
         },
         {
           "id": "product-nongoals",
@@ -96,19 +96,19 @@
           "id": "data-entities",
           "q": "What are the core entities or records your system stores?",
           "status": "answered",
-          "answer": "A JSON spec, a context graph, generated markdown docs, config, and backup snapshots."
+          "answer": "A JSON spec (including durable memory), a context graph, generated markdown docs, config, and backup snapshots."
         },
         {
           "id": "data-pii",
           "q": "Will you store personal or sensitive data (PII, payment, health)? Which kinds?",
           "status": "answered",
-          "answer": "No personal data is processed beyond the project metadata the user chooses to record."
+          "answer": "No personal data is processed beyond the project metadata and memory the user chooses to record; memory is redacted for obvious secrets."
         },
         {
           "id": "data-retention",
           "q": "Are there retention, deletion, or export requirements for this data?",
           "status": "answered",
-          "answer": "Spec, docs, and backups stay in the repository; backups are pruned by backupRetention."
+          "answer": "Spec, docs, and backups stay in the repository; local memory stays in .archwright/memory.local.json, and backups are pruned by backupRetention."
         },
         {
           "id": "data-integrity",
@@ -131,7 +131,7 @@
           "id": "arch-stack",
           "q": "Do you have a preferred tech stack (frontend, backend, database, hosting)? If not, say 'recommend one'.",
           "status": "answered",
-          "answer": "TypeScript, Node.js >= 18, @modelcontextprotocol/sdk, Prettier, Vitest."
+          "answer": "TypeScript, Node.js >= 18, @modelcontextprotocol/sdk, Prettier, Vitest; deterministic lexical retrieval with no embeddings."
         },
         {
           "id": "arch-scale",
@@ -178,7 +178,7 @@
           "id": "sec-secrets",
           "q": "How should secrets and API keys be managed?",
           "status": "answered",
-          "answer": "No secrets are stored; agents supply their own credentials."
+          "answer": "No secrets are stored; agents supply their own credentials, and memory redacts obvious secrets on write."
         },
         {
           "id": "sec-monitoring",
@@ -290,9 +290,31 @@
       "area": "product",
       "what": "Expose init/adopt/feature playbooks as MCP prompts.",
       "why": "Standardize the agent workflow without relying on prose in AGENTS.md."
+    },
+    {
+      "id": "D8",
+      "date": "2026-12-11",
+      "area": "data",
+      "what": "Spec v2 adds a durable memory store; memoryLocation=local keeps entries in a gitignored file.",
+      "why": "Preserve durable context without forcing it into the committed spec or leaking credentials."
+    },
+    {
+      "id": "D9",
+      "date": "2026-12-11",
+      "area": "architecture",
+      "what": "Recall is deterministic lexical ranking (no embeddings), and memory is excluded from the generation hash.",
+      "why": "Honor the no-LLM invariant and keep drift tied to generated docs, not recall notes."
+    },
+    {
+      "id": "D10",
+      "date": "2026-12-11",
+      "area": "security",
+      "what": "Memory text is redacted for obvious secrets before it is written.",
+      "why": "Prevent accidental credential capture in the spec or the local memory file."
     }
   ],
   "features": [],
-  "generatedAt": "2026-12-10T19:46:03.376Z",
-  "generatedHash": "5603e0887834e5ad2f03408d941a713cdefaa73da0e338461b7c546f2717b4d2"
+  "memory": [],
+  "generatedAt": "2026-12-11T07:42:47.130Z",
+  "generatedHash": "dc299fc7859ba21b6a4ddd00256d43542b19d5ea7a9bfacd10a6fd69ec1c57ce"
 }

@@ -21,23 +21,28 @@ const answers = {
     "Archwright turns an idea into an architecture, security, and governance charter that AI coding agents can follow deterministically.",
   "product-users": "Developers and maintainers using AI coding agents; small open-source teams.",
   "product-features":
-    "Deterministic intake and confidence; charter generation with preview and backups; feature intake; drift detection and sync; a CLI for setup, status, doctor, export, and monorepo discovery.",
+    "Deterministic intake and confidence; charter generation with preview and backups; feature intake; durable memory and deterministic recall; drift detection and sync; a CLI for setup, status, doctor, export, and monorepo discovery.",
   "product-nongoals": "No bundled LLM or API keys; no hosted service; no telemetry.",
   "product-scale": "Local, single-user usage; thousands of installs.",
-  "data-entities": "A JSON spec, a context graph, generated markdown docs, config, and backup snapshots.",
-  "data-pii": "No personal data is processed beyond the project metadata the user chooses to record.",
-  "data-retention": "Spec, docs, and backups stay in the repository; backups are pruned by backupRetention.",
+  "data-entities":
+    "A JSON spec (including durable memory), a context graph, generated markdown docs, config, and backup snapshots.",
+  "data-pii":
+    "No personal data is processed beyond the project metadata and memory the user chooses to record; memory is redacted for obvious secrets.",
+  "data-retention":
+    "Spec, docs, and backups stay in the repository; local memory stays in .archwright/memory.local.json, and backups are pruned by backupRetention.",
   "data-integrity":
     "Files are written per file with the spec as the source of truth; a content hash tracks generation.",
   "arch-type": "An MCP server plus a CLI, distributed as Node.js packages.",
-  "arch-stack": "TypeScript, Node.js >= 18, @modelcontextprotocol/sdk, Prettier, Vitest.",
+  "arch-stack":
+    "TypeScript, Node.js >= 18, @modelcontextprotocol/sdk, Prettier, Vitest; deterministic lexical retrieval with no embeddings.",
   "arch-integrations": "MCP hosts (Claude Code, Codex, Cursor, Gemini, Zed); no network calls at runtime.",
   "arch-scale": "Local, low-resource usage; generation is bounded by the file count.",
   "arch-team": "Small open-source team with one approving review and CI gates.",
   "sec-auth": "No server authentication; the MCP host controls access and the CLI runs locally.",
   "sec-compliance": "Dependency hygiene and license compliance; no regulated personal data.",
   "sec-threats": "Path traversal and unintended file writes; protect project files and backups.",
-  "sec-secrets": "No secrets are stored; agents supply their own credentials.",
+  "sec-secrets":
+    "No secrets are stored; agents supply their own credentials, and memory redacts obvious secrets on write.",
   "sec-monitoring": "Validation output and CI logs; no runtime telemetry.",
   "gov-review": "Require one approving review; CI must pass before merge.",
   "gov-branching": "Trunk-based development with short-lived branches.",
@@ -79,7 +84,7 @@ updateProject(spec, {
   ],
 });
 
-appendDecisions(spec, [
+const decisions = [
   {
     area: "architecture",
     what: "Adopt is non-destructive: generate supports suggest/diff/write.",
@@ -115,7 +120,28 @@ appendDecisions(spec, [
     what: "Expose init/adopt/feature playbooks as MCP prompts.",
     why: "Standardize the agent workflow without relying on prose in AGENTS.md.",
   },
-]);
+  {
+    area: "data",
+    what: "Spec v2 adds a durable memory store; memoryLocation=local keeps entries in a gitignored file.",
+    why: "Preserve durable context without forcing it into the committed spec or leaking credentials.",
+  },
+  {
+    area: "architecture",
+    what: "Recall is deterministic lexical ranking (no embeddings), and memory is excluded from the generation hash.",
+    why: "Honor the no-LLM invariant and keep drift tied to generated docs, not recall notes.",
+  },
+  {
+    area: "security",
+    what: "Memory text is redacted for obvious secrets before it is written.",
+    why: "Prevent accidental credential capture in the spec or the local memory file.",
+  },
+];
+
+// Keep the original D1-D7 dates stable; add the memory decisions on their own day.
+appendDecisions(
+  spec,
+  decisions.map((decision, index) => ({ ...decision, date: index < 7 ? "2026-12-10" : "2026-12-11" })),
+);
 
 const config = await loadConfig(root);
 seedChecklist(spec, config.locale);

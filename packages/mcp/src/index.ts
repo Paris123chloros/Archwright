@@ -17,6 +17,8 @@ export * from "./engine/paths.js";
 export * from "./engine/charters.js";
 export * from "./engine/audit.js";
 export * from "./engine/root.js";
+export * from "./engine/memory.js";
+export * from "./engine/retrieve.js";
 export * from "./data/frameworks.js";
 export * from "./data/playbooks.js";
 export * from "./data/presets.js";
