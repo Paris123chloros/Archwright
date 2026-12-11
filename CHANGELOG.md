@@ -35,6 +35,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `archwright_context` now also returns `instructions`, `recall`, and `citations`.
 - `memoryLocation` config (`repo` or `local`); local memory is stored in
   `.archwright/memory.local.json` and obvious secrets are redacted on write.
+- `archwright_conformance`: deterministic repo checks with a registry of core checks plus
+  auto-detected `react-ts` and `android-firebase` packs.
+- Conformance baselines (`baseline: true`) that accept current debt and waivers recorded as
+  `CONFORMANCE-WAIVER` decisions.
+- `conformancePacks` config to force packs that are not auto-detected.
+- `archwright check` CLI with `--baseline` and `--json`.
+- `archwright_sync` and `archwright_next` report code↔evidence↔fact drift (missing evidence
+  sources and recorded facts that disagree with the repository).
 
 ### Changed
 
@@ -53,6 +61,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Suggested answers (`status: "suggested"`) are excluded from confidence until confirmed.
 - Memory is excluded from the generation hash, so recording memory does not trigger sync drift.
 - `archwright_status` reports the memory count and location.
+- Only error-severity conformance checks fail the gate; warnings are advisory.
+- `archwright_sync` now includes code↔evidence↔fact drift alongside spec↔doc drift.
 
 ## [0.3.0] - 2026-12-09
 

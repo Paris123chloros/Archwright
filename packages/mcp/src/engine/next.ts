@@ -5,7 +5,7 @@ import { computeConfidence } from "./confidence.js";
 import { evidencePath, loadConfig, loadSpec } from "./spec.js";
 import { detectDrift } from "./drift.js";
 
-export type NextStage = "init" | "scan" | "confirm" | "questions" | "propose" | "sync" | "validate";
+export type NextStage = "init" | "scan" | "confirm" | "questions" | "propose" | "sync" | "conformance" | "validate";
 
 export interface SuggestedItem {
   area: AreaId;
@@ -139,6 +139,28 @@ export async function nextStep(root: string): Promise<NextStep> {
       tool: "archwright_sync",
       arguments: { apply: true },
       message: `${drift.summary} Call archwright_sync with apply=true to regenerate and reconcile (existing docs are backed up).`,
+      confidence: latest,
+      openQuestions: latest.openItems.length,
+    };
+  }
+
+  if (drift.code.evidenceStale.length > 0) {
+    return {
+      stage: "scan",
+      tool: "archwright_scan",
+      arguments: {},
+      message: `${drift.code.summary} Call archwright_scan to refresh evidence, then confirm the new suggestions.`,
+      confidence: latest,
+      openQuestions: latest.openItems.length,
+    };
+  }
+
+  if (drift.code.factChanges.length > 0) {
+    return {
+      stage: "conformance",
+      tool: "archwright_conformance",
+      arguments: {},
+      message: `${drift.code.summary} Run archwright_conformance, then update the affected charter answers.`,
       confidence: latest,
       openQuestions: latest.openItems.length,
     };

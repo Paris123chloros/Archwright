@@ -2,9 +2,16 @@ import { describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { emptySpec, generate, loadSpec, saveSpec } from "archwright-mcp";
+import { emptySpec, generate, loadSpec, runConformance, saveSpec } from "archwright-mcp";
 import type { AreaId } from "archwright-mcp";
-import { buildStatus, exportCharter, formatDoctor, listCharters, runDoctor } from "../src/commands.js";
+import {
+  buildStatus,
+  exportCharter,
+  formatConformance,
+  formatDoctor,
+  listCharters,
+  runDoctor,
+} from "../src/commands.js";
 import { runWizard } from "../src/wizard.js";
 
 function answerAll(spec: ReturnType<typeof emptySpec>): void {
@@ -76,6 +83,23 @@ describe("cli status and doctor", () => {
 
     const list = await listCharters(dir);
     expect(list).toContain("CLI Export");
+
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+});
+
+describe("cli conformance", () => {
+  it("formats failing conformance checks", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "archwright-cli-check-"));
+    await fs.mkdir(path.join(dir, "src"), { recursive: true });
+    await fs.writeFile(path.join(dir, "src", "config.ts"), 'export const key = "AKIAABCDEFGHIJKLMNOP";\n', "utf8");
+
+    const report = await runConformance(dir);
+    expect(report.ok).toBe(false);
+
+    const text = formatConformance(report);
+    expect(text).toContain("[!!] secret-scan");
+    expect(text).toContain("Conformance failed.");
 
     await fs.rm(dir, { recursive: true, force: true });
   });

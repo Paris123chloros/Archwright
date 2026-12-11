@@ -1,9 +1,17 @@
 #!/usr/bin/env node
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { buildStatus, exportCharter, formatDoctor, listCharters, resolveCliRoot, runDoctor } from "./commands.js";
+import {
+  buildStatus,
+  exportCharter,
+  formatConformance,
+  formatDoctor,
+  listCharters,
+  resolveCliRoot,
+  runDoctor,
+} from "./commands.js";
 import { createReadlineIO, runWizard } from "./wizard.js";
-import { resolveRoot } from "archwright-mcp";
+import { resolveRoot, runConformance } from "archwright-mcp";
 
 const STARTER_AGENTS = `# Project Archwright
 
@@ -81,6 +89,8 @@ Usage:
   archwright wizard [--root <dir>] [--yes]         Answer questions and generate the charter
   archwright status [--root <dir>]                 Show confidence, open questions, and next step
   archwright doctor [--root <dir>]                 Check the spec, graph, config, and generated docs
+  archwright check [--root <dir>] [--baseline]     Run deterministic conformance checks
+     [--json]                                      Print the conformance report as JSON
   archwright list [--root <dir>]                   Find charters in a monorepo
   archwright export [--root <dir>] [--out <dir>]   Copy the generated charter to an output directory
   archwright config [--host <name>]                Print MCP config for a host
@@ -152,6 +162,15 @@ async function main(): Promise<void> {
     const result = await runDoctor(root);
     console.log(formatDoctor(result));
     if (!result.ok) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "check") {
+    const root = resolveCliRoot(getFlag(argv, "--root"), resolveRoot());
+    const report = await runConformance(root, { baseline: hasFlag(argv, "--baseline") });
+    if (hasFlag(argv, "--json")) console.log(JSON.stringify(report, null, 2));
+    else console.log(formatConformance(report));
+    if (!report.ok) process.exitCode = 1;
     return;
   }
 

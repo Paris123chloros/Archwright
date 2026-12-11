@@ -96,6 +96,7 @@ npx archwright wizard            # guided setup: project details, questions, pro
 npx archwright init --interactive
 npx archwright status            # confidence, per-area breakdown, open questions, next step
 npx archwright doctor            # checks spec, graph, config, and generated docs
+npx archwright check             # deterministic conformance checks (--baseline, --json)
 npx archwright list              # find nested charters in a monorepo
 npx archwright export --out ./charter-export
 npx archwright status --root ./my-project
@@ -138,6 +139,7 @@ Root detection prefers the nearest `.archwright/` or `AGENTS.md`, so a monorepo 
 | `archwright_confirm` | Accept, edit, or reject suggested answers; only confirmed answers count toward confidence |
 | `archwright_remember` | Record durable memory (facts, rules, gotchas, incidents, qualifications, WIP); redacted and deduplicated |
 | `archwright_recall` | Deterministically recall memory, decisions, features, and confirmed evidence with sources |
+| `archwright_conformance` | Deterministic repo checks; `baseline: true` accepts current debt, `waivers` record decisions |
 | `archwright_status` | Current spec summary + confidence + open questions |
 | `archwright_config` | Read or update config (threshold, answer length, retention, output paths, locale) |
 
@@ -203,7 +205,25 @@ Memory lives in `.archwright/spec.json` by default (`memoryLocation: "repo"`). S
 that file to `.gitignore` to keep it out of version control. Memory is excluded from the generation hash, so
 recording a fact does not make the generated charter look stale.
 
-Other config keys: `backupRetention` (default 10), `docsDir` (default `docs`), `agentsFile` (default `AGENTS.md`), `locale` (`en` or `es` for the question bank), and `memoryLocation` (`repo` or `local`). The config file also accepts `generateMode` (`suggest`/`diff`/`write`), `docPaths` (map an area to existing docs), and `managed` (`external` for docs Archwright must not write).
+### Conformance
+
+`archwright_conformance` runs deterministic checks over the repository: committed `.env` files, high-confidence
+secrets (test files are skipped), charter presence and generation, managed docs, confidence, CI, tests,
+lockfiles, README, CODEOWNERS, and git. Checks carry a severity, and only `error` checks fail the gate. Packs run when their archetype is
+detected (`react-ts`, `android-firebase`) or can be forced with `conformancePacks`.
+
+`baseline: true` snapshots the current failures and warnings in `.archwright/conformance-baseline.json`, so
+later runs report only new debt. `waivers` record `CONFORMANCE-WAIVER` decisions with a reason; waived checks
+are still reported but do not fail. `archwright_sync` and `archwright_next` also report code↔evidence↔fact
+drift (evidence sources that vanished and recorded facts that disagree with the repo).
+
+```bash
+npx archwright check                 # human-readable report; exit 1 on error checks
+npx archwright check --baseline      # accept current debt
+npx archwright check --json          # machine-readable report
+```
+
+Other config keys: `backupRetention` (default 10), `docsDir` (default `docs`), `agentsFile` (default `AGENTS.md`), `locale` (`en` or `es` for the question bank), `memoryLocation` (`repo` or `local`), and `conformancePacks` (extra packs to run). The config file also accepts `generateMode` (`suggest`/`diff`/`write`), `docPaths` (map an area to existing docs), and `managed` (`external` for docs Archwright must not write).
 
 An item can be reopened for editing by recording it with `status: "open"`, or reset in bulk with `reset: { all: true }`, `reset: { area: "security" }`, or `reset: { ids: [...] }`.
 
@@ -229,7 +249,7 @@ A real generate backs up any changed `AGENTS.md` or `docs/*` file to `.archwrigh
 
 ### Drift and sync
 
-`archwright_sync` compares the spec with the files on disk and reports `missing` and `stale` charter files. It uses a content hash stored at generation time to distinguish `manualEdits` (the spec is unchanged) from `staleFromSpec` (the spec changed since generation). Run it with `apply: true` to regenerate and reconcile; existing docs are backed up first. `archwright_next` automatically recommends `sync` when drift is detected.
+`archwright_sync` compares the spec with the files on disk and reports `missing` and `stale` charter files. It uses a content hash stored at generation time to distinguish `manualEdits` (the spec is unchanged) from `staleFromSpec` (the spec changed since generation). Run it with `apply: true` to regenerate and reconcile; existing docs are backed up first. `archwright_next` automatically recommends `sync` when drift is detected. Sync also reports code↔evidence↔fact drift (missing evidence sources and recorded facts that disagree with the repository), and `archwright_next` recommends a rescan or conformance run when it finds any.
 
 ## Generated layout
 
@@ -240,6 +260,7 @@ docs/{product,architecture,security,governance,data,ops,decisions}.md
 .archwright/graph.json
 .archwright/config.json # optional (e.g. confidenceThreshold, memoryLocation)
 .archwright/memory.local.json # only when memoryLocation is local (gitignore it)
+.archwright/conformance-baseline.json # accepted conformance debt (optional)
 .archwright/backups/    # prior AGENTS.md/docs before overwrite
 docs/archive/        # old md files moved here during adoption
 ```

@@ -189,6 +189,12 @@ console.log("AGENTS.md");
 console.log("docs/:", docsFiles.join(", "));
 console.log(".archwright/:", archFiles.join(", "));
 
+section("10. Run conformance checks");
+const conformance = await call("archwright_conformance", {});
+console.log("Archetypes:", conformance.archetypes);
+console.log("Summary:", conformance.summary);
+console.log("Passed:", conformance.ok);
+
 await client.close();
 await fs.rm(dir, { recursive: true, force: true });
 console.log("\nDEMO_OK");

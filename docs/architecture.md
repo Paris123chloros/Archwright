@@ -11,7 +11,7 @@ updated: 2026-12-11
 ## Decisions
 
 - **Is this primarily a web app, API/backend, mobile app, library, or data/ML product?** An MCP server plus a CLI, distributed as Node.js packages.
-- **Do you have a preferred tech stack (frontend, backend, database, hosting)? If not, say 'recommend one'.** TypeScript, Node.js >= 18, @modelcontextprotocol/sdk, Prettier, Vitest; deterministic lexical retrieval with no embeddings.
+- **Do you have a preferred tech stack (frontend, backend, database, hosting)? If not, say 'recommend one'.** TypeScript, Node.js >= 18, @modelcontextprotocol/sdk, Prettier, Vitest; deterministic lexical retrieval and a conformance check registry with no embeddings.
 - **Any hard performance, availability, or scaling requirements?** Local, low-resource usage; generation is bounded by the file count.
 - **How many developers will work on this, and what is the starting budget or time constraint?** Small open-source team with one approving review and CI gates.
 - **What external services or integrations are required (payments, auth, email, storage, AI)?** MCP hosts (Claude Code, Codex, Cursor, Gemini, Zed); no network calls at runtime.

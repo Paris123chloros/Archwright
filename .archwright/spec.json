@@ -73,7 +73,7 @@
           "id": "product-features",
           "q": "What are the must-have features for a first usable version?",
           "status": "answered",
-          "answer": "Deterministic intake and confidence; charter generation with preview and backups; feature intake; durable memory and deterministic recall; drift detection and sync; a CLI for setup, status, doctor, export, and monorepo discovery."
+          "answer": "Deterministic intake and confidence; charter generation with preview and backups; feature intake; durable memory and deterministic recall; conformance checks with baselines and waivers; drift detection and sync; a CLI for setup, status, doctor, check, export, and monorepo discovery."
         },
         {
           "id": "product-nongoals",
@@ -131,7 +131,7 @@
           "id": "arch-stack",
           "q": "Do you have a preferred tech stack (frontend, backend, database, hosting)? If not, say 'recommend one'.",
           "status": "answered",
-          "answer": "TypeScript, Node.js >= 18, @modelcontextprotocol/sdk, Prettier, Vitest; deterministic lexical retrieval with no embeddings."
+          "answer": "TypeScript, Node.js >= 18, @modelcontextprotocol/sdk, Prettier, Vitest; deterministic lexical retrieval and a conformance check registry with no embeddings."
         },
         {
           "id": "arch-scale",
@@ -311,10 +311,31 @@
       "area": "security",
       "what": "Memory text is redacted for obvious secrets before it is written.",
       "why": "Prevent accidental credential capture in the spec or the local memory file."
+    },
+    {
+      "id": "D11",
+      "date": "2026-12-11",
+      "area": "governance",
+      "what": "Conformance is deterministic and advisory; only error checks fail the gate, and baselines accept current debt.",
+      "why": "Adopt existing repositories without blocking on legacy warnings while still surfacing new risks."
+    },
+    {
+      "id": "D12",
+      "date": "2026-12-11",
+      "area": "architecture",
+      "what": "Checks live in a registry with auto-detected packs; sync/next report code-to-evidence and fact drift.",
+      "why": "Keep the charter, the evidence, and the repository aligned without an LLM."
+    },
+    {
+      "id": "D13",
+      "date": "2026-12-11",
+      "area": "security",
+      "what": "Conformance fails on committed env files and high-confidence secret patterns.",
+      "why": "Stop credentials from reaching the repository before they are shipped."
     }
   ],
   "features": [],
   "memory": [],
-  "generatedAt": "2026-12-11T07:42:47.130Z",
-  "generatedHash": "dc299fc7859ba21b6a4ddd00256d43542b19d5ea7a9bfacd10a6fd69ec1c57ce"
+  "generatedAt": "2026-12-11T15:56:32.135Z",
+  "generatedHash": "05b3b18e0148264e2023540c2a8c57f67298848c5ccc2f0ba7730e20a03e3adb"
 }

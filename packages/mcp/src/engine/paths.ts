@@ -89,6 +89,18 @@ export function normalizeDocPaths(
   return any ? out : undefined;
 }
 
+/** Normalize pack ids: trim, lowercase, dedupe, and drop empty entries. */
+export function normalizeConformancePacks(value?: string[]): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const cleaned = uniq(
+    value
+      .filter((entry): entry is string => typeof entry === "string")
+      .map((entry) => entry.trim().toLowerCase())
+      .filter((entry) => entry.length > 0),
+  );
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
 /** Normalize per-area doc authority, keeping only `external`/`managed` values. */
 export function normalizeManaged(
   value?: Partial<Record<AreaId, DocAuthority>>,
@@ -140,6 +152,10 @@ export function normalizeConfig(config: ArchwrightConfig): ArchwrightConfig {
   const managed = normalizeManaged(out.managed);
   if (managed) out.managed = managed;
   else delete out.managed;
+
+  const packs = normalizeConformancePacks(out.conformancePacks);
+  if (packs) out.conformancePacks = packs;
+  else delete out.conformancePacks;
 
   return out;
 }

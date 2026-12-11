@@ -32,6 +32,11 @@ export function localMemoryPath(root: string): string {
   return path.join(archwrightDir(root), "memory.local.json");
 }
 
+/** Accepted conformance debt, so new failures stand out. */
+export function conformanceBaselinePath(root: string): string {
+  return path.join(archwrightDir(root), "conformance-baseline.json");
+}
+
 export function emptySpec(): Spec {
   const areas = {} as Record<AreaId, AreaState>;
   for (const area of AREA_IDS) areas[area] = { confidence: 0, checklist: [] };

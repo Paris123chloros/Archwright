@@ -41,6 +41,8 @@ import { MEMORY_KINDS, loadAllMemory, loadLocalMemory, recordMemory, saveLocalMe
 import type { MemoryEntryInput } from "./engine/memory.js";
 import { buildMemoryIndex, citationsFor, retrieve } from "./engine/retrieve.js";
 import type { RecallOptions } from "./engine/retrieve.js";
+import { runConformance } from "./engine/conformance.js";
+import type { ConformanceWaiverInput } from "./engine/conformance.js";
 import { nextStep } from "./engine/next.js";
 import { buildGraph } from "./templates/docs.js";
 import { ADOPT_PLAYBOOK, FEATURE_PLAYBOOK, INIT_PLAYBOOK } from "./data/playbooks.js";
@@ -239,7 +241,7 @@ export const TOOLS = [
   {
     name: "archwright_sync",
     description:
-      "Detect drift between the spec and the generated charter. apply=true regenerates to reconcile (edits are backed up).",
+      "Detect spec↔docs and code↔evidence↔fact drift. apply=true regenerates the charter docs (edits are backed up).",
     inputSchema: {
       type: "object",
       properties: {
@@ -327,6 +329,26 @@ export const TOOLS = [
     },
   },
   {
+    name: "archwright_conformance",
+    description:
+      "Run deterministic conformance checks against the repo. baseline=true accepts current debt; waivers record durable decisions.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        baseline: {
+          type: "boolean",
+          description: "Snapshot current failures/warnings as accepted debt.",
+        },
+        waivers: {
+          type: "array",
+          items: { type: "object" },
+          description: "Waive checks by id with a reason; recorded as decisions.",
+        },
+        root: ROOT_PROP,
+      },
+    },
+  },
+  {
     name: "archwright_status",
     description: "Current spec summary + confidence + open questions.",
     inputSchema: { type: "object", properties: { root: ROOT_PROP } },
@@ -351,6 +373,11 @@ export const TOOLS = [
           type: "string",
           enum: ["repo", "local"],
           description: "Store memory in the spec (repo) or in .archwright/memory.local.json (local).",
+        },
+        conformancePacks: {
+          type: "array",
+          items: { type: "string" },
+          description: "Extra conformance packs to run even when not auto-detected.",
         },
         root: ROOT_PROP,
       },
@@ -626,6 +653,14 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
       return { root, query, hits, citations: citationsFor(hits) };
     }
 
+    case "archwright_conformance": {
+      const waivers = Array.isArray(a.waivers) ? (a.waivers as ConformanceWaiverInput[]) : undefined;
+      return await runConformance(root, {
+        baseline: Boolean(a.baseline),
+        ...(waivers && waivers.length > 0 ? { waivers } : {}),
+      });
+    }
+
     case "archwright_status": {
       const spec = await loadSpec(root);
       if (!spec) return { root, initialized: false };
@@ -691,6 +726,15 @@ export async function dispatch(name: string, args: Record<string, unknown>): Pro
           throw new Error("memoryLocation must be 'repo' or 'local'.");
         }
         patch.memoryLocation = a.memoryLocation;
+      }
+      if (a.conformancePacks !== undefined) {
+        if (
+          !Array.isArray(a.conformancePacks) ||
+          a.conformancePacks.some((entry: unknown) => typeof entry !== "string")
+        ) {
+          throw new Error("conformancePacks must be an array of strings.");
+        }
+        patch.conformancePacks = a.conformancePacks;
       }
 
       if (Object.keys(patch).length === 0) {
