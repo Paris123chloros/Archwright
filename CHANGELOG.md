@@ -4,7 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-12
+
+### Highlights
+
+- Deterministic charter intake with evidence, durable memory, conformance, and enforcement.
+- Non-destructive adoption and generation: preview modes, backups, and external docs left untouched.
+- 23 MCP tools, 8 resources, and a CLI covering setup, checks, enforcement, monorepo overview, and import/export.
+- No bundled LLM, API key, embeddings, or runtime network calls.
 
 ### Added
 
@@ -60,6 +67,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   truncation is reported instead of hanging.
 - `archwright export` now includes `.archwright/spec.json`, `graph.json`, and `config.json`, so an export
   directory can be imported directly with `archwright import`.
+- `archwright_init` with `mode: "new"` applies medium-confidence prefill when run on an existing repo, so
+  project type, stack, and compliance are detected without a separate adopt step.
+- Adopt-created charters default to `generateMode: "suggest"` unless a mode is already configured.
+- Evidence extractors for Drizzle, SQLAlchemy, ActiveRecord, Firebase storage/indexes/hosting, Pulumi, and
+  CloudFormation templates.
 
 ### Changed
 
@@ -87,6 +99,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   writes.
 - Import leaves existing project docs untouched and reports them as `skipped`.
 - `archwright_config` accepts `maxScanFiles`; `doctor` reports the effective scan cap.
+- `npm run dogfood` preserves decisions recorded at runtime instead of rebuilding the log from scratch.
 
 ## [0.3.0] - 2026-12-09
 
@@ -141,7 +154,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Initial Archwright engine: spec, question bank, confidence, proposal, generation.
 
-[Unreleased]: https://github.com/Paris123chloros/Archwright/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Paris123chloros/Archwright/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Paris123chloros/Archwright/compare/v0.3.0...v1.0.0
 [0.3.0]: https://github.com/Paris123chloros/Archwright/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Paris123chloros/Archwright/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Paris123chloros/Archwright/releases/tag/v0.1.0

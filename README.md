@@ -175,6 +175,8 @@ The feature is stored in `.archwright/spec.json` under `features` and rendered i
 
 Prefill only fills empty fields and open questions; it never overwrites what you provided. The applied changes are returned as `prefillApplied` (and shown in `archwright_audit` under `prefill`). Run `archwright_audit` with `prefill: true` to apply suggestions to an existing spec later.
 
+Running `archwright_init` with `mode: "new"` on a repository that already has signals also applies medium-confidence prefill (project type, stack, compliance) without switching to adopt. Adopted charters default to `generateMode: "suggest"` unless a mode is already configured, so the first generate is a preview.
+
 `archwright_audit` with `consolidate: true` reports the non-canonical markdown it would move into `docs/archive/`; add `apply: true` to move it. README and community files (`CONTRIBUTING`, `SECURITY`, `CHANGELOG`, `CODEOWNERS`, `.github/**`, …) are protected and never moved.
 
 ## Confidence model
@@ -187,7 +189,7 @@ The threshold is configurable via `archwright_config` (stored in `.archwright/co
 
 ### Evidence
 
-`archwright_scan` reads manifests, CI configs, `CODEOWNERS`, schemas/migrations, `.env.example`, auth/observability dependencies, Docker/Kubernetes/Terraform, and ADR files, then marks open questions with `status: "suggested"` and a `source`. Suggested answers do **not** count toward confidence until you confirm them with `archwright_confirm` (`accept`, `edit`, or `reject`). `archwright_confidence` reports `evidenceCoverage` separately from the confidence gate. `archwright_next` points at `archwright_scan` when a repository has signals but no evidence yet, and at `archwright_confirm` while suggestions are pending. `archwright_scan` also returns ADR `decisionCandidates` you can record with `archwright_apply_decisions`.
+`archwright_scan` reads manifests, CI configs, `CODEOWNERS`, schemas/migrations, `.env.example`, auth/observability dependencies, Docker/Kubernetes/Terraform, Drizzle/SQLAlchemy/ActiveRecord schemas, Firebase hosting/storage/indexes, Pulumi, CloudFormation, and ADR files, then marks open questions with `status: "suggested"` and a `source`. Suggested answers do **not** count toward confidence until you confirm them with `archwright_confirm` (`accept`, `edit`, or `reject`). `archwright_confidence` reports `evidenceCoverage` separately from the confidence gate. `archwright_next` points at `archwright_scan` when a repository has signals but no evidence yet, and at `archwright_confirm` while suggestions are pending. `archwright_scan` also returns ADR `decisionCandidates` you can record with `archwright_apply_decisions`.
 
 ### Memory and recall
 
@@ -312,6 +314,10 @@ No spec rewrite is required. Older charters are upgraded in memory on load (`mig
 3. Run `npx archwright check` to see the current conformance gate. Use `--baseline` to accept existing debt.
 4. In a monorepo, run `npx archwright overview` to see every charter at once.
 5. Optionally emit guardrails with `npx archwright enforce` (preview) and `--apply` to write them.
+
+## Versioning
+
+The package version (currently **1.0.0**) signals API stability, while `SPEC_VERSION` (2) and `CONFIG_VERSION` (1) version the data shapes independently. Older specs upgrade on load and configs are normalized; unknown config keys are preserved. See the changelog for release notes.
 
 ## Generated layout
 

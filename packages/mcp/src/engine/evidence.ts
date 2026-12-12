@@ -397,6 +397,133 @@ export async function scanEvidence(root: string, opts: { onProgress?: ProgressHa
     });
   }
 
+  // ORM schemas, content-checked and bounded so a stray filename cannot mislead.
+  const schemaCandidates = files
+    .filter((file) => /(^|\/)(schema|models?|entities)\.(ts|tsx|js|jsx|mjs|cjs|py|rb)$/i.test(file))
+    .slice(0, 50);
+  let drizzleSource: string | undefined;
+  let sqlalchemySource: string | undefined;
+  for (const file of schemaCandidates) {
+    const text = await readText(root, file);
+    if (!text) continue;
+    if (!drizzleSource && /(drizzle-orm|pgTable\(|mysqlTable\(|sqliteTable\()/.test(text)) drizzleSource = file;
+    if (!sqlalchemySource && /(from sqlalchemy|declarative_base|DeclarativeBase|mapped_column\(|Column\()/.test(text)) {
+      sqlalchemySource = file;
+    }
+  }
+
+  const drizzleConfig = files.find((file) => /(^|\/)drizzle\.config\.(ts|js|mjs|cjs)$/i.test(file));
+  if (drizzleConfig || drizzleSource) {
+    suggestions.push({
+      id: "data-entities",
+      answer: "The Drizzle schema defines the stored entities.",
+      source: drizzleSource ?? drizzleConfig!,
+      confidence: "medium",
+    });
+    suggestions.push({
+      id: "data-integrity",
+      answer: "Drizzle migrations manage schema changes.",
+      source: drizzleConfig ?? drizzleSource!,
+      confidence: "low",
+    });
+  }
+
+  if (sqlalchemySource) {
+    suggestions.push({
+      id: "data-entities",
+      answer: "SQLAlchemy models define the stored entities.",
+      source: sqlalchemySource,
+      confidence: "medium",
+    });
+    if (files.some((file) => /(^|\/)alembic\.ini$/i.test(file) || /(^|\/)(migrations?|alembic)\//.test(file))) {
+      suggestions.push({
+        id: "data-integrity",
+        answer: "Alembic migrations manage schema changes.",
+        source: "alembic",
+        confidence: "low",
+      });
+    }
+  }
+
+  const activeRecordSchema = files.find((file) => /(^|\/)db\/schema\.rb$/i.test(file));
+  const activeRecordModel = files.find((file) => /(^|\/)app\/models\/.+\.rb$/i.test(file));
+  if (activeRecordSchema || activeRecordModel) {
+    suggestions.push({
+      id: "data-entities",
+      answer: "ActiveRecord models define the stored entities.",
+      source: activeRecordSchema ?? activeRecordModel!,
+      confidence: "medium",
+    });
+    if (files.some((file) => /(^|\/)db\/migrate\//.test(file))) {
+      suggestions.push({
+        id: "data-integrity",
+        answer: "ActiveRecord migrations manage schema changes.",
+        source: "db/migrate",
+        confidence: "low",
+      });
+    }
+  }
+
+  // Firebase hosting, storage, and indexes beyond security rules.
+  const firestoreIndexes = files.find((file) => /(^|\/)firestore\.indexes\.json$/i.test(file));
+  if (firestoreIndexes) {
+    suggestions.push({
+      id: "data-entities",
+      answer: "Firestore indexes describe the queried fields.",
+      source: firestoreIndexes,
+      confidence: "low",
+    });
+  }
+  const storageRules = files.find((file) => /(^|\/)storage\.rules$/i.test(file));
+  if (storageRules) {
+    suggestions.push({
+      id: "sec-auth",
+      answer: "Firebase Storage rules gate file access.",
+      source: storageRules,
+      confidence: "medium",
+    });
+  }
+  const firebaseConfig = files.find((file) => /(^|\/)firebase\.json$/i.test(file));
+  if (firebaseConfig) {
+    suggestions.push({
+      id: "ops-env",
+      answer: "Firebase hosts or runs the deployment.",
+      source: firebaseConfig,
+      confidence: "low",
+    });
+  }
+
+  // Pulumi and CloudFormation infrastructure.
+  const pulumi = files.find((file) => /(^|\/)Pulumi(\.[A-Za-z0-9_-]+)?\.ya?ml$/i.test(file));
+  if (pulumi) {
+    suggestions.push({
+      id: "ops-env",
+      answer: "Infrastructure is managed with Pulumi.",
+      source: pulumi,
+      confidence: "medium",
+    });
+  }
+
+  const cfnCandidates = files
+    .filter((file) => /(^|\/)(template|stack)\.(ya?ml|json)$/i.test(file) || /(^|\/)(cloudformation|cfn)\//i.test(file))
+    .slice(0, 10);
+  let cfnSource: string | undefined;
+  for (const file of cfnCandidates) {
+    const text = await readText(root, file);
+    if (/AWSTemplateFormatVersion\s*:/.test(text)) {
+      cfnSource = file;
+      break;
+    }
+  }
+  if (cfnSource) {
+    suggestions.push({
+      id: "ops-env",
+      answer: "CloudFormation templates provision the infrastructure.",
+      source: cfnSource,
+      confidence: "medium",
+    });
+  }
+
   // Team size from git history.
   const gitAuthors = await gitAuthorCount(root);
   if (gitAuthors !== null) {

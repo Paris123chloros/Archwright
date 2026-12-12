@@ -55,3 +55,34 @@ export function appendDecisions(spec: Spec, incoming: DecisionInput[], featureRe
     linkedFeature: feature ? { id: feature.id, name: feature.name } : null,
   };
 }
+
+/**
+ * Re-append decisions from a previous charter that are not part of the current
+ * canonical set. Canonical decisions keep their generated ids; preserved
+ * decisions keep their original id when free and are renumbered otherwise.
+ */
+export function preserveDecisions(spec: Spec, previous: Decision[], canonicalWhats: Set<string>): Decision[] {
+  const seenWhats = new Set(spec.decisions.map((decision) => decision.what.trim()));
+  const usedIds = new Set(spec.decisions.map((decision) => decision.id));
+  const preserved: Decision[] = [];
+  let next = spec.decisions.length + 1;
+
+  for (const decision of previous) {
+    const what = (decision.what ?? "").trim();
+    if (!what || canonicalWhats.has(what) || seenWhats.has(what)) continue;
+
+    let id = decision.id;
+    if (!id || usedIds.has(id)) {
+      while (usedIds.has(`D${next}`)) next++;
+      id = `D${next++}`;
+    }
+    usedIds.add(id);
+    seenWhats.add(what);
+
+    const kept: Decision = { ...decision, id };
+    spec.decisions.push(kept);
+    preserved.push(kept);
+  }
+
+  return preserved;
+}

@@ -3,7 +3,7 @@ id: governance
 reads: [architecture]
 relevant_when: [review, branch, merge, test, process, release]
 owns_invariants: []
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # Governance
