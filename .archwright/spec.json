@@ -430,10 +430,24 @@
       "area": "ops",
       "what": "Package version 1.0.0 marks the stable spec and config schemas; SPEC_VERSION and CONFIG_VERSION stay independent of the package version.",
       "why": "Signal API stability while keeping schema migrations explicit."
+    },
+    {
+      "id": "D28",
+      "date": "2026-12-11",
+      "area": "security",
+      "what": "The test toolchain tracks patched Vitest releases (5.1.2+), clearing transitive audit findings.",
+      "why": "Keep the dependency audit clean instead of deferring security fixes to a later minor."
+    },
+    {
+      "id": "D29",
+      "date": "2026-12-11",
+      "area": "ops",
+      "what": "Development and CI run on Node 22 and 24 (22.12+), while published packages keep the Node 18 runtime floor.",
+      "why": "Use a supported test toolchain without narrowing runtime support."
     }
   ],
   "features": [],
   "memory": [],
-  "generatedAt": "2026-12-12T16:26:27.345Z",
-  "generatedHash": "743cdeb33b9318868079ec830f52e04df79a2181a7179ce6d7b3c1eb7cd558f0"
+  "generatedAt": "2026-12-12T16:35:01.498Z",
+  "generatedHash": "1473ea38b30d1cd1bde362aa4a8f3caa7f002f31d05d3ffc4973b1e5248af21d"
 }

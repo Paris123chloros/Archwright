@@ -227,6 +227,16 @@ const decisions = [
     what: "Package version 1.0.0 marks the stable spec and config schemas; SPEC_VERSION and CONFIG_VERSION stay independent of the package version.",
     why: "Signal API stability while keeping schema migrations explicit.",
   },
+  {
+    area: "security",
+    what: "The test toolchain tracks patched Vitest releases (5.1.2+), clearing transitive audit findings.",
+    why: "Keep the dependency audit clean instead of deferring security fixes to a later minor.",
+  },
+  {
+    area: "ops",
+    what: "Development and CI run on Node 22 and 24 (22.12+), while published packages keep the Node 18 runtime floor.",
+    why: "Use a supported test toolchain without narrowing runtime support.",
+  },
 ];
 
 // Keep the original D1-D7 dates stable; add the memory decisions on their own day.

@@ -244,7 +244,7 @@ async function main(): Promise<void> {
   }
 
   if (cmd === "version" || cmd === "--version" || cmd === "-v") {
-    console.log("archwright 1.0.0");
+    console.log("archwright 1.0.1");
     return;
   }
 
