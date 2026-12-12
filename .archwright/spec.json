@@ -402,10 +402,38 @@
       "area": "architecture",
       "what": "archwright export includes the spec, graph, and config so an export directory can be imported elsewhere.",
       "why": "Make charter handoff and migration lossless without a separate bundle format."
+    },
+    {
+      "id": "D24",
+      "date": "2026-12-11",
+      "area": "product",
+      "what": "archwright_init mode new prefills medium-confidence repo facts, and adopt-created charters default to generateMode suggest.",
+      "why": "Make first-run setup useful on existing repos without flipping a project into writes."
+    },
+    {
+      "id": "D25",
+      "date": "2026-12-11",
+      "area": "architecture",
+      "what": "Evidence extractors cover Drizzle, SQLAlchemy, ActiveRecord, Firebase hosting/storage/indexes, Pulumi, and CloudFormation.",
+      "why": "Recognize common data and infrastructure stacks without adding a model."
+    },
+    {
+      "id": "D26",
+      "date": "2026-12-11",
+      "area": "governance",
+      "what": "The dogfood script preserves decisions recorded at runtime and only regenerates the canonical decision set.",
+      "why": "Keep generated docs reproducible without losing feature, waiver, or project decisions."
+    },
+    {
+      "id": "D27",
+      "date": "2026-12-11",
+      "area": "ops",
+      "what": "Package version 1.0.0 marks the stable spec and config schemas; SPEC_VERSION and CONFIG_VERSION stay independent of the package version.",
+      "why": "Signal API stability while keeping schema migrations explicit."
     }
   ],
   "features": [],
   "memory": [],
-  "generatedAt": "2026-12-11T16:29:09.639Z",
-  "generatedHash": "2f244b539d6d038d95380c97237744f13b699d07e2641f6d8d437f45f22efba2"
+  "generatedAt": "2026-12-12T16:26:27.345Z",
+  "generatedHash": "743cdeb33b9318868079ec830f52e04df79a2181a7179ce6d7b3c1eb7cd558f0"
 }

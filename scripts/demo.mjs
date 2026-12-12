@@ -113,7 +113,7 @@ section("4. Preview and generate the charter");
 const preview = await call("archwright_generate", { dryRun: true });
 const created = preview.plan.filter((p) => p.status === "create").length;
 console.log(`Dry run: ${created} file(s) would be created, ${preview.plan.length} total planned.`);
-const gen = await call("archwright_generate", {});
+const gen = await call("archwright_generate", { mode: "write" });
 console.log("Generated files:");
 for (const f of gen.files) console.log("  -", f);
 console.log("Validation ok:", gen.validation.ok, gen.validation.errors);
@@ -162,7 +162,7 @@ const decision = await call("archwright_apply_decisions", {
 console.log("Linked feature:", decision.linkedFeature);
 console.log("Decision:", decision.added[0]?.id, "->", decision.added[0]?.what);
 
-const regen = await call("archwright_generate", {});
+const regen = await call("archwright_generate", { mode: "write" });
 console.log("Regenerated:", regen.files.length, "file(s); backups:", regen.backups.length);
 
 section("7. Show the rendered feature and decision");

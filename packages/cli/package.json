@@ -1,6 +1,6 @@
 {
   "name": "archwright",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "description": "Archwright CLI — bootstrap, interactive setup, status, and doctor commands.",
   "license": "MIT",
   "author": "Paris Chloros",
@@ -8,7 +8,7 @@
   "bin": { "archwright": "dist/index.js" },
   "files": ["dist"],
   "dependencies": {
-    "archwright-mcp": "0.3.0"
+    "archwright-mcp": "1.0.0"
   },
   "repository": {
     "type": "git",

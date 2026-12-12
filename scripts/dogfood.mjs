@@ -8,6 +8,8 @@ import {
   emptySpec,
   generate,
   loadConfig,
+  loadSpec,
+  preserveDecisions,
   saveSpec,
   seedChecklist,
   updateProject,
@@ -15,6 +17,7 @@ import {
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
+const previousDecisions = (await loadSpec(root).catch(() => null))?.decisions ?? [];
 
 const answers = {
   "product-scope":
@@ -204,6 +207,26 @@ const decisions = [
     what: "archwright export includes the spec, graph, and config so an export directory can be imported elsewhere.",
     why: "Make charter handoff and migration lossless without a separate bundle format.",
   },
+  {
+    area: "product",
+    what: "archwright_init mode new prefills medium-confidence repo facts, and adopt-created charters default to generateMode suggest.",
+    why: "Make first-run setup useful on existing repos without flipping a project into writes.",
+  },
+  {
+    area: "architecture",
+    what: "Evidence extractors cover Drizzle, SQLAlchemy, ActiveRecord, Firebase hosting/storage/indexes, Pulumi, and CloudFormation.",
+    why: "Recognize common data and infrastructure stacks without adding a model.",
+  },
+  {
+    area: "governance",
+    what: "The dogfood script preserves decisions recorded at runtime and only regenerates the canonical decision set.",
+    why: "Keep generated docs reproducible without losing feature, waiver, or project decisions.",
+  },
+  {
+    area: "ops",
+    what: "Package version 1.0.0 marks the stable spec and config schemas; SPEC_VERSION and CONFIG_VERSION stay independent of the package version.",
+    why: "Signal API stability while keeping schema migrations explicit.",
+  },
 ];
 
 // Keep the original D1-D7 dates stable; add the memory decisions on their own day.
@@ -211,6 +234,8 @@ appendDecisions(
   spec,
   decisions.map((decision, index) => ({ ...decision, date: index < 7 ? "2026-12-10" : "2026-12-11" })),
 );
+// Keep decisions recorded at runtime (features, waivers, project choices).
+preserveDecisions(spec, previousDecisions, new Set(decisions.map((decision) => decision.what.trim())));
 
 const config = await loadConfig(root);
 seedChecklist(spec, config.locale);

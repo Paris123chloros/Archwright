@@ -3,7 +3,7 @@ id: product
 reads: []
 relevant_when: [scope, users, features, non-goals, success]
 owns_invariants: []
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # Product

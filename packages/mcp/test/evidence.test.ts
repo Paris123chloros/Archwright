@@ -205,6 +205,59 @@ describe("additional evidence extractors", () => {
   });
 });
 
+describe("ORM and infrastructure extractors", () => {
+  it("detects Drizzle, SQLAlchemy, and ActiveRecord schemas", async () => {
+    const drizzle = await tempRoot("archwright-evidence-drizzle-");
+    await write(drizzle, "drizzle.config.ts", "export default {};\n");
+    await write(
+      drizzle,
+      "src/db/schema.ts",
+      "import { pgTable } from 'drizzle-orm/pg-core';\nexport const users = pgTable('users', {});\n",
+    );
+    const drizzleIds = (await scanEvidence(drizzle)).suggestions.map((suggestion) => suggestion.id);
+    expect(drizzleIds).toContain("data-entities");
+    await fs.rm(drizzle, { recursive: true, force: true });
+
+    const sqlalchemy = await tempRoot("archwright-evidence-sqlalchemy-");
+    await write(
+      sqlalchemy,
+      "app/models.py",
+      "from sqlalchemy.orm import declarative_base\nBase = declarative_base()\n",
+    );
+    const pyIds = (await scanEvidence(sqlalchemy)).suggestions.map((suggestion) => suggestion.id);
+    expect(pyIds).toContain("data-entities");
+    await fs.rm(sqlalchemy, { recursive: true, force: true });
+
+    const activeRecord = await tempRoot("archwright-evidence-activerecord-");
+    await write(activeRecord, "db/schema.rb", "ActiveRecord::Schema.define {}\n");
+    await write(activeRecord, "app/models/user.rb", "class User < ApplicationRecord; end\n");
+    await write(activeRecord, "db/migrate/001_init.rb", "class Init < ActiveRecord::Migration; end\n");
+    const rbIds = (await scanEvidence(activeRecord)).suggestions.map((suggestion) => suggestion.id);
+    expect(rbIds).toContain("data-entities");
+    expect(rbIds).toContain("data-integrity");
+    await fs.rm(activeRecord, { recursive: true, force: true });
+  });
+
+  it("detects Firebase storage/indexes and Pulumi/CloudFormation", async () => {
+    const firebase = await tempRoot("archwright-evidence-firebase-");
+    await write(firebase, "firebase.json", "{}\n");
+    await write(firebase, "storage.rules", "rules_version = '2';\n");
+    await write(firebase, "firestore.indexes.json", '{ "indexes": [] }\n');
+    const firebaseIds = (await scanEvidence(firebase)).suggestions.map((suggestion) => suggestion.id);
+    expect(firebaseIds).toContain("sec-auth");
+    expect(firebaseIds).toContain("data-entities");
+    expect(firebaseIds).toContain("ops-env");
+    await fs.rm(firebase, { recursive: true, force: true });
+
+    const iac = await tempRoot("archwright-evidence-iac-");
+    await write(iac, "Pulumi.yaml", "name: app\nruntime: nodejs\n");
+    await write(iac, "infra/template.yaml", "AWSTemplateFormatVersion: '2010-09-09'\nResources: {}\n");
+    const iacIds = (await scanEvidence(iac)).suggestions.map((suggestion) => suggestion.id);
+    expect(iacIds).toContain("ops-env");
+    await fs.rm(iac, { recursive: true, force: true });
+  });
+});
+
 describe("next step guidance", () => {
   it("recommends confirming suggested answers", async () => {
     const dir = await tempRoot("archwright-next-confirm-");

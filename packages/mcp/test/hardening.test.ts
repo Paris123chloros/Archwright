@@ -5,9 +5,10 @@ import path from "node:path";
 import { aggregateCharters } from "../src/engine/aggregate.js";
 import { importCharter } from "../src/engine/import.js";
 import { runConformance } from "../src/engine/conformance.js";
+import { appendDecisions, preserveDecisions } from "../src/engine/decisions.js";
 import { emptySpec, loadSpec, saveConfig, saveSpec } from "../src/engine/spec.js";
 import { CONFIG_VERSION, normalizeConfig } from "../src/engine/paths.js";
-import type { Spec } from "../src/types.js";
+import type { Decision, Spec } from "../src/types.js";
 
 async function tempRoot(prefix = "archwright-harden-"): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -175,6 +176,23 @@ describe("scan bounds", () => {
     expect(report.facts.truncated).toBe(true);
 
     await fs.rm(root, { recursive: true, force: true });
+  });
+});
+
+describe("decision preservation", () => {
+  it("keeps runtime decisions and skips canonical duplicates", () => {
+    const spec = emptySpec();
+    appendDecisions(spec, [{ area: "architecture", what: "Canonical", why: "x" }]);
+
+    const previous: Decision[] = [
+      { id: "D2", date: "2026-12-11", area: "security", what: "Runtime", why: "y" },
+      { id: "D1", date: "2026-12-10", area: "architecture", what: "Canonical", why: "dupe" },
+      { id: "D1", date: "2026-12-11", area: "product", what: "Another runtime", why: "z" },
+    ];
+
+    const kept = preserveDecisions(spec, previous, new Set(["Canonical"]));
+    expect(kept.map((decision) => decision.id)).toEqual(["D2", "D3"]);
+    expect(spec.decisions.map((decision) => decision.what)).toEqual(["Canonical", "Runtime", "Another runtime"]);
   });
 });
 

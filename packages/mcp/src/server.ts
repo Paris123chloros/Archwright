@@ -482,6 +482,10 @@ export async function dispatch(
         const prefillApplied = applyPrefill(spec, report.prefill);
         seedChecklist(spec, config.locale);
         await saveSpec(root, spec);
+        // Adopted charters start in preview mode unless the user picked a mode.
+        if (config.generateMode === undefined) {
+          await saveConfig(root, { ...config, generateMode: "suggest" });
+        }
         return {
           root,
           created,
@@ -492,9 +496,21 @@ export async function dispatch(
           nextQuestions: selectQuestions(spec),
         };
       }
+      // A "new" charter on an existing repo still gets low-risk prefill; medium+
+      // answers avoid speculative low-confidence guesses.
+      const report = await audit(root, { onProgress });
+      const prefillApplied = applyPrefill(spec, report.prefill, { minConfidence: "medium" });
       seedChecklist(spec, config.locale);
       await saveSpec(root, spec);
-      return { root, created, spec, playbook: INIT_PLAYBOOK, nextQuestions: selectQuestions(spec) };
+      return {
+        root,
+        created,
+        audit: report,
+        prefillApplied,
+        spec,
+        playbook: INIT_PLAYBOOK,
+        nextQuestions: selectQuestions(spec),
+      };
     }
 
     case "archwright_update_project": {
@@ -847,7 +863,7 @@ async function registerClientRoots(server: Server): Promise<void> {
 
 async function main(): Promise<void> {
   const server = new Server(
-    { name: "archwright", version: "0.3.0" },
+    { name: "archwright", version: "1.0.0" },
     { capabilities: { tools: {}, resources: {}, prompts: {} } },
   );
   server.oninitialized = () => {

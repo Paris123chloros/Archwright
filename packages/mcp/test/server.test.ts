@@ -3,6 +3,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { dispatch, PROMPTS, promptText, TOOLS } from "../src/server.js";
+import { loadConfig } from "../src/engine/spec.js";
 
 async function tempRoot(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), "archwright-server-"));
@@ -161,6 +162,35 @@ describe("generate mode dispatch", () => {
     await expect(fs.access(path.join(root, "AGENTS.md"))).rejects.toBeTruthy();
 
     await fs.rm(root, { recursive: true, force: true });
+  });
+});
+
+describe("init prefill", () => {
+  it("prefills new charters on an existing repo and defaults adopt to suggest", async () => {
+    const root = await tempRoot();
+    await fs.writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({ name: "acme", dependencies: { react: "^18" } }),
+      "utf8",
+    );
+    await fs.writeFile(path.join(root, "README.md"), "# Acme\n\nA web app for teams.\n", "utf8");
+
+    const init = (await dispatch("archwright_init", { mode: "new", root })) as {
+      spec: { project: { type: string }; stack: { frontend: string[] } };
+      prefillApplied: { fields: string[] };
+    };
+    expect(init.spec.project.type).toBe("web-app");
+    expect(init.spec.stack.frontend).toContain("React");
+    expect(init.prefillApplied.fields).toContain("project.type");
+
+    const adoptRoot = await tempRoot();
+    await fs.writeFile(path.join(adoptRoot, "package.json"), JSON.stringify({ name: "adopt-me" }), "utf8");
+    await dispatch("archwright_init", { mode: "adopt", root: adoptRoot });
+    const config = await loadConfig(adoptRoot);
+    expect(config.generateMode).toBe("suggest");
+
+    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(adoptRoot, { recursive: true, force: true });
   });
 });
 
