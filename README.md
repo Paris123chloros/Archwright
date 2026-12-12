@@ -317,7 +317,7 @@ No spec rewrite is required. Older charters are upgraded in memory on load (`mig
 
 ## Versioning
 
-The package version (currently **1.0.0**) signals API stability, while `SPEC_VERSION` (2) and `CONFIG_VERSION` (1) version the data shapes independently. Older specs upgrade on load and configs are normalized; unknown config keys are preserved. See the changelog for release notes.
+The package version (currently **1.0.1**) signals API stability, while `SPEC_VERSION` (2) and `CONFIG_VERSION` (1) version the data shapes independently. Older specs upgrade on load and configs are normalized; unknown config keys are preserved. See the changelog for release notes.
 
 ## Generated layout
 
@@ -338,6 +338,8 @@ docs/archive/        # old md files moved here during adoption
 ```
 
 ## Development
+
+Development and tests require Node 22.12+ (the test toolchain tracks patched Vitest releases). CI runs on Node 22 and 24; published packages keep a Node >= 18 runtime floor.
 
 ```bash
 npm install

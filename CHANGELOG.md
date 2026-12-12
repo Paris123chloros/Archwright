@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-12
+
+### Security
+
+- Upgrade the test toolchain to Vitest 5.1.2, clearing six transitive vulnerabilities (2 critical,
+  1 high, 3 moderate) in `vite`, `esbuild`, `tinypool`, `vite-node`, and `@vitest/mocker`.
+
+### Changed
+
+- Development and CI now run on Node 22.12+ (CI matrix: 22 and 24). Published packages keep their
+  Node >= 18 runtime engine.
+- Bump package versions to 1.0.1.
+
 ## [1.0.0] - 2026-12-12
 
 ### Highlights
@@ -154,7 +167,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Initial Archwright engine: spec, question bank, confidence, proposal, generation.
 
-[Unreleased]: https://github.com/Paris123chloros/Archwright/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Paris123chloros/Archwright/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/Paris123chloros/Archwright/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Paris123chloros/Archwright/compare/v0.3.0...v1.0.0
 [0.3.0]: https://github.com/Paris123chloros/Archwright/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Paris123chloros/Archwright/releases/tag/v0.2.0

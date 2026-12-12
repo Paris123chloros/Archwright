@@ -863,7 +863,7 @@ async function registerClientRoots(server: Server): Promise<void> {
 
 async function main(): Promise<void> {
   const server = new Server(
-    { name: "archwright", version: "1.0.0" },
+    { name: "archwright", version: "1.0.1" },
     { capabilities: { tools: {}, resources: {}, prompts: {} } },
   );
   server.oninitialized = () => {
